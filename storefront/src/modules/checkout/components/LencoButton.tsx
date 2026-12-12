@@ -329,6 +329,8 @@ export default function LencoButton({ cart }: LencoButtonProps) {
     const reference = `ref-${cart.id}-${Date.now()}`
 
     try {
+      let paymentFlowHandled = false
+
       window.LencoPay.getPaid({
         key: publicKey,
         reference,
@@ -343,6 +345,7 @@ export default function LencoButton({ cart }: LencoButtonProps) {
           email,
         },
         onSuccess: async (response: any) => {
+          paymentFlowHandled = true
           const effectiveRef = String(
             response?.reference ||
             response?.transaction_id ||
@@ -354,8 +357,14 @@ export default function LencoButton({ cart }: LencoButtonProps) {
         },
         onClose: () => {
           setSubmitting(false)
+          if (!paymentFlowHandled) {
+            setNotice(
+              "The payment window closed before a success response. If you approved a payment, check its status before retrying."
+            )
+          }
         },
         onConfirmationPending: async (response: any) => {
+          paymentFlowHandled = true
           const effectiveRef = String(response?.reference || reference)
           setPendingReference(effectiveRef)
           setNotice(
@@ -364,6 +373,7 @@ export default function LencoButton({ cart }: LencoButtonProps) {
           setSubmitting(false)
         },
         onError: (sdkError: any) => {
+          paymentFlowHandled = true
           setError("Payment gateway error: " + (sdkError?.message || "Payment attempt failed"))
           setSubmitting(false)
         },

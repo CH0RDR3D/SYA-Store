@@ -48,3 +48,8 @@ Deals catalog fallback
 - An earlier fresh-server check returned HTTP 200 for `/zm/deals` with the active theme stylesheet and ribbon.
 - The final temporary-server recheck after the build returned 500 with a missing `.next` vendor chunk. A
   pre-existing server on port 3000 was left untouched; restart it before rechecking `/zm/deals`.
+- A fresh production-server recheck subsequently returned HTTP 200 for `/zm/deals`; rendered output
+  included 16 product cards, the Daily Pick ribbon, quick-add affordance, and active theme stylesheet.
+- Made Lenco's close-before-success callback visible in checkout while preserving success, pending,
+  and gateway-error outcomes. Official sandbox test-account docs confirm that mobile-money test numbers
+  are scripted outcomes; select a documented success number for a successful sandbox payment.
