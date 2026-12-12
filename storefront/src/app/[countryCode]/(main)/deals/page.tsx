@@ -1,15 +1,16 @@
 import { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { listProducts } from "@lib/data/products"
+import { listCategories } from "@lib/data/categories"
 import { getRegion } from "@lib/data/regions"
-import { getDailyDealsProducts } from "@lib/util/curated-products"
+import { buildDealsData, getLusakaDate } from "@modules/deals/lib/deals"
 import DealsTemplate from "@modules/deals/templates/DealsTemplate"
 
 export const revalidate = 0
 
 export const metadata: Metadata = {
-  title: "Current Offers",
-  description: "Browse products with an active sale price.",
+  title: "Deals & Gift Ideas",
+  description: "Browse daily-curated product picks and gift ideas from SYA Store.",
 }
 
 type Params = {
@@ -27,21 +28,29 @@ export default async function DealsPage(props: Params) {
     return notFound()
   }
 
-  // Fetch candidate products (up to 100 products)
-  const {
-    response: { products },
-  } = await listProducts({
-    countryCode,
-    queryParams: { limit: 100 },
+  const [
+    {
+      response: { products },
+    },
+    categories,
+  ] = await Promise.all([
+    listProducts({
+      countryCode,
+      queryParams: {
+        limit: 100,
+        fields:
+          "id,title,handle,thumbnail,*variants,*variants.calculated_price,+variants.inventory_quantity,*variants.options,*options,*categories",
+      },
+    }),
+    listCategories(),
+  ])
+
+  const deals = buildDealsData({
+    products,
+    categories: categories ?? [],
+    seed: getLusakaDate(),
+    currencyCode: region.currency_code,
   })
 
-  // Curate today's deals using the Date function seed
-  const dealsProducts = getDailyDealsProducts(products, 12)
-  return (
-    <DealsTemplate
-      dealsProducts={dealsProducts}
-      allProducts={products}
-      region={region}
-    />
-  )
+  return <DealsTemplate {...deals} />
 }

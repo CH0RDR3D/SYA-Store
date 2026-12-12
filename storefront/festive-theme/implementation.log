@@ -25,3 +25,26 @@ Cart and checkout follow-up
   server verification, and verified amount/currency/reference must match the Medusa cart.
 - Updated webhook signature verification to Lenco's documented HMAC-SHA512 format using a SHA-256
   hash of the API token; no payment credentials are stored in the repository.
+
+Deals catalog fallback
+
+- Updated `/deals` to daily-curate from all fetched products instead of requiring an active sale price.
+- Kept discount badges and struck-through pricing tied to real Medusa calculated sale pricing.
+- Updated the section copy so regularly priced curated products are not described as being on sale.
+- Added a configurable `Daily Pick` ribbon prop to shared product cards and enabled it only for `/deals`.
+- Integrated the supplied deals-page patch into the existing storefront theme system instead of replacing its
+  `ResolvedTheme` API or stylesheet loader.
+- Added server-side, Lusaka-date-seeded deal sections and category/budget filters; sale pricing and savings
+  remain based on Medusa calculated prices, and the ribbon appears only on the daily-picks section.
+- Extracted the existing quick-add interaction into a shared product action and reused it on deals cards,
+  retaining inventory checks and variant selection without nesting buttons inside product links.
+- Added configured Christmas, Boxing Day, and New Year deals copy and milestone dates without inventing
+  discounts, delivery promises, or gift-wrap availability.
+- Scoped hero snow, baubles, and countdown styling to the active Warm Gathering theme, with feature toggles,
+  reduced-motion/mobile/slow-connection handling, and theme-token colors.
+- Removed emoji and unsupported delivery claims from the applied deals UI; added seasonal theme sources to
+  Tailwind scanning so their utility classes are included in the production stylesheet.
+- Validation passed: `npx tsc --noEmit`, `npm run build:next`, and `git diff --check`.
+- An earlier fresh-server check returned HTTP 200 for `/zm/deals` with the active theme stylesheet and ribbon.
+- The final temporary-server recheck after the build returned 500 with a missing `.next` vendor chunk. A
+  pre-existing server on port 3000 was left untouched; restart it before rechecking `/zm/deals`.

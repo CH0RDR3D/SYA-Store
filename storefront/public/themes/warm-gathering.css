@@ -244,3 +244,111 @@ html[data-slow-connection] .season-confetti {
     animation: none;
   }
 }
+
+html[data-theme="warm-gathering"] .season-deals-hero {
+  color: var(--theme-hero-text);
+  border-color: color-mix(in srgb, var(--theme-gold) 35%, transparent);
+  background:
+    radial-gradient(180px 180px at 85% 20%, color-mix(in srgb, var(--theme-gold) 30%, transparent), transparent 70%),
+    radial-gradient(120px 120px at 70% 78%, color-mix(in srgb, var(--theme-red) 28%, transparent), transparent 70%),
+    radial-gradient(ellipse at 10% 0%, var(--theme-green) 0%, transparent 60%),
+    linear-gradient(135deg, var(--theme-green-deep), var(--theme-app-bg-dark));
+}
+
+html[data-theme="warm-gathering"] .season-deals-hero .deals-eyebrow {
+  background: color-mix(in srgb, var(--theme-gold) 18%, transparent);
+  color: var(--theme-gold);
+}
+
+html[data-theme="warm-gathering"] .season-countdown-box {
+  background: color-mix(in srgb, var(--theme-hero-text) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-gold) 35%, transparent);
+  color: var(--theme-hero-text);
+}
+
+html[data-theme="warm-gathering"] .season-tag-card:hover {
+  border-color: var(--theme-gold);
+  box-shadow: 0 10px 28px -12px color-mix(in srgb, var(--theme-gold) 50%, transparent);
+}
+
+.season-snow {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  html[data-theme="warm-gathering"] .season-snow {
+    display: block;
+  }
+}
+
+html[data-theme="warm-gathering"] .season-snow::before,
+html[data-theme="warm-gathering"] .season-snow::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  background-repeat: repeat;
+  will-change: transform;
+}
+
+html[data-theme="warm-gathering"] .season-snow::before {
+  top: -200px;
+  height: calc(100% + 200px);
+  background-size: 240px 200px;
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, var(--theme-hero-text), transparent),
+    radial-gradient(2px 2px at 140px 90px, color-mix(in srgb, var(--theme-hero-text) 80%, transparent), transparent),
+    radial-gradient(3px 3px at 80px 160px, var(--theme-hero-text), transparent),
+    radial-gradient(1.5px 1.5px at 210px 40px, color-mix(in srgb, var(--theme-hero-text) 70%, transparent), transparent);
+  opacity: 0.7;
+  animation: season-snowfall-a 10s linear infinite;
+}
+
+html[data-theme="warm-gathering"] .season-snow::after {
+  top: -300px;
+  height: calc(100% + 300px);
+  background-size: 300px 300px;
+  background-image:
+    radial-gradient(2.5px 2.5px at 60px 70px, var(--theme-hero-text), transparent),
+    radial-gradient(1.5px 1.5px at 220px 150px, color-mix(in srgb, var(--theme-hero-text) 80%, transparent), transparent),
+    radial-gradient(2px 2px at 150px 250px, color-mix(in srgb, var(--theme-hero-text) 90%, transparent), transparent);
+  opacity: 0.55;
+  animation: season-snowfall-b 17s linear infinite;
+}
+
+@keyframes season-snowfall-a {
+  to { transform: translateY(200px); }
+}
+
+@keyframes season-snowfall-b {
+  to { transform: translateY(300px); }
+}
+
+html[data-theme="warm-gathering"] .season-bauble {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: season-sway 5s ease-in-out infinite alternate;
+}
+
+@keyframes season-sway {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+
+html[data-slow-connection] .season-snow,
+html[data-slow-connection] .season-bauble {
+  display: none;
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-snow,
+  .season-bauble {
+    display: none;
+    animation: none;
+  }
+}

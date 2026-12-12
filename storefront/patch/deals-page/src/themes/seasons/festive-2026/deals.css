@@ -1,0 +1,80 @@
+/* Festive 2026/27 — deals page decoration. Scoped to the season; inert otherwise. */
+
+html[data-theme="festive-2026"] .season-deals-hero {
+  background:
+    radial-gradient(180px 180px at 85% 20%, rgba(251, 191, 36, 0.30), transparent 70%),
+    radial-gradient(120px 120px at 70% 78%, rgba(200, 16, 46, 0.28), transparent 70%),
+    radial-gradient(ellipse at 10% 0%, #1f7a4d 0%, transparent 60%),
+    linear-gradient(135deg, #0b2a1e, #07130f);
+  border-color: rgba(232, 195, 106, 0.35);
+}
+html[data-theme="festive-2026"] .season-deals-hero .deals-eyebrow {
+  background: rgba(232, 195, 106, 0.18);
+  color: var(--fest-gold);
+}
+html[data-theme="festive-2026"] .season-countdown-box {
+  background: rgba(255, 247, 230, 0.08);
+  border: 1px solid rgba(232, 195, 106, 0.35);
+  color: #fff7e6;
+}
+html[data-theme="festive-2026"] .season-tag-card:hover {
+  border-color: var(--fest-gold);
+  box-shadow: 0 10px 28px -12px rgba(232, 195, 106, 0.5);
+}
+
+/* Snow: two transform-animated layers, desktop only, off for reduced motion. */
+html[data-theme="festive-2026"] .season-snow {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  html[data-theme="festive-2026"] .season-snow { display: block; }
+}
+html[data-theme="festive-2026"] .season-snow::before,
+html[data-theme="festive-2026"] .season-snow::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  background-repeat: repeat;
+  will-change: transform;
+}
+html[data-theme="festive-2026"] .season-snow::before {
+  top: -200px;
+  height: calc(100% + 200px);
+  background-size: 240px 200px;
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, #fff, transparent),
+    radial-gradient(2px 2px at 140px 90px, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(3px 3px at 80px 160px, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 210px 40px, rgba(255, 255, 255, 0.7), transparent);
+  opacity: 0.7;
+  animation: season-snowfall-a 10s linear infinite;
+}
+html[data-theme="festive-2026"] .season-snow::after {
+  top: -300px;
+  height: calc(100% + 300px);
+  background-size: 300px 300px;
+  background-image:
+    radial-gradient(2.5px 2.5px at 60px 70px, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 220px 150px, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(2px 2px at 150px 250px, rgba(255, 255, 255, 0.9), transparent);
+  opacity: 0.55;
+  animation: season-snowfall-b 17s linear infinite;
+}
+@keyframes season-snowfall-a { to { transform: translateY(200px); } }
+@keyframes season-snowfall-b { to { transform: translateY(300px); } }
+
+/* Hanging baubles sway gently (desktop SVG only). */
+html[data-theme="festive-2026"] .season-bauble {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: season-sway 5s ease-in-out infinite alternate;
+}
+@keyframes season-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="festive-2026"] .season-bauble { animation: none; }
+}

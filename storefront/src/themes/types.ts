@@ -31,11 +31,26 @@ export type PromotionSlot = {
   href?: string
 }
 
+export type DealsCopy = {
+  eyebrow: string
+  title: string
+  subtitle: string
+  picksTitle: string
+  picksSubtitle: string
+}
+
+export type Milestone = {
+  id: string
+  label: string
+  at: string
+}
+
 export type ThemePhase = {
   id: string
   from: string | null
   to: string | null
   navDealsLabel?: string
+  deals?: DealsCopy | null
   announcement?: AnnouncementSlot | null
   promotion?: PromotionSlot | null
   heroSlides: HeroSlide[]
@@ -60,6 +75,9 @@ export type ThemeFeatures = {
   ribbonDivider: boolean
   cartCelebration: boolean
   giftWrap: boolean
+  dealsSnow: boolean
+  dealsBaubles: boolean
+  dealsCountdown: boolean
 }
 
 export type ThemeTokens = {
@@ -94,6 +112,7 @@ export type BadgeLabels = {
   new: string
   deal: string
   lowStock: string
+  dailyPick: string
 }
 
 export type SeasonalThemeConfig = {
@@ -111,6 +130,7 @@ export type SeasonalThemeConfig = {
     enabled: boolean
     status: "pending" | "available"
   }
+  milestones?: Milestone[]
   phases: ThemePhase[]
 }
 
@@ -124,6 +144,7 @@ export type ResolvedTheme = {
   tokens: ThemeTokens
   badgeLabels: BadgeLabels
   giftWrap: SeasonalThemeConfig["giftWrap"]
+  milestones: Milestone[]
   phase?: ThemePhase
 }
 

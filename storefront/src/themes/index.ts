@@ -19,6 +19,9 @@ export const DEFAULT_THEME: ResolvedTheme = {
     ribbonDivider: false,
     cartCelebration: false,
     giftWrap: false,
+    dealsSnow: false,
+    dealsBaubles: false,
+    dealsCountdown: false,
   },
   lowStockThreshold: 3,
   tokens: {
@@ -52,11 +55,13 @@ export const DEFAULT_THEME: ResolvedTheme = {
     new: "New",
     deal: "Deal",
     lowStock: "Low stock",
+    dailyPick: "Daily Pick",
   },
   giftWrap: {
     enabled: false,
     status: "pending",
   },
+  milestones: [],
 }
 
 export const SEASON_THEMES: readonly SeasonalThemeConfig[] = [warmGatheringTheme]
@@ -114,6 +119,20 @@ function isValidTheme(theme: SeasonalThemeConfig) {
   const phaseRanges = theme.phases.map((phase) =>
     parseRange(phase.from, phase.to)
   )
+  const milestones = Array.isArray(theme.milestones) ? theme.milestones : []
+  const validMilestones =
+    theme.milestones === undefined ||
+    (Array.isArray(theme.milestones) &&
+      milestones.every(
+        (milestone) =>
+          typeof milestone?.id === "string" &&
+          !!milestone.id.trim() &&
+          typeof milestone.label === "string" &&
+          !!milestone.label.trim() &&
+          typeof milestone.at === "string" &&
+          /(?:Z|[+-]\d{2}:\d{2})$/i.test(milestone.at) &&
+          Number.isFinite(Date.parse(milestone.at))
+      ))
 
   if (
     !/^[a-z0-9-]+$/.test(theme.id) ||
@@ -123,7 +142,8 @@ function isValidTheme(theme: SeasonalThemeConfig) {
     theme.phases.length === 0 ||
     !Number.isInteger(theme.lowStockThreshold) ||
     theme.lowStockThreshold < 1 ||
-    phaseRanges.some((range) => !range)
+    phaseRanges.some((range) => !range) ||
+    !validMilestones
   ) {
     return false
   }
@@ -239,6 +259,7 @@ export function resolveTheme({
       tokens: selectedTheme.tokens,
       badgeLabels: selectedTheme.badgeLabels,
       giftWrap: selectedTheme.giftWrap,
+      milestones: selectedTheme.milestones ?? [],
       phase: matchingPhases[0],
     },
   }

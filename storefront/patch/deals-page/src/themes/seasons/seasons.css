@@ -1,0 +1,4 @@
+/* One import for all seasons. Each file is scoped to html[data-theme="<id>"], so it is inert otherwise. */
+@import "./festive-2026/theme.css";
+@import "./festive-2026/deals.css";
+/* @import "./valentines-2027/theme.css"; */
