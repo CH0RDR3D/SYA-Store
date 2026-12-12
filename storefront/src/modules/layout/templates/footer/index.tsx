@@ -150,7 +150,7 @@ export default async function Footer() {
           </div>
 
         </div>
-        <section
+        {/* <section
           className="mx-auto grid max-w-4xl grid-cols-1 gap-3 border-y border-[var(--surface-border)] py-5 sm:grid-cols-2 sm:gap-5"
           aria-label="Payment and delivery information"
         >
@@ -166,7 +166,7 @@ export default async function Footer() {
           </div>
         </section>
 
-        <SeasonFooterGreeting />
+        <SeasonFooterGreeting /> */}
 
         {/* Bottom Bar */}
         <div className="flex flex-col items-center justify-between gap-4 border-t border-[var(--surface-border)] py-6 text-center text-xs text-[var(--text-muted)] sm:flex-row sm:text-left">

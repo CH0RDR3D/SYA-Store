@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server"
 
-export async function GET() {
+export async function GET(request: Request) {
+  const hostname = new URL(request.url).hostname
+  const isLocalRequest =
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1"
   const publicKey =
     process.env.NEXT_PUBLIC_LENCO_KEY ||
     process.env.NEXT_PUBLIC_LENCO_PUBLIC_KEY ||
@@ -21,6 +26,7 @@ export async function GET() {
   const urlSuggestsSandbox = /test|sandbox/i.test(process.env.LENCO_BASE_URL || "")
   const isSandbox =
     process.env.NODE_ENV !== "production" ||
+    isLocalRequest ||
     (environment
       ? !["live", "production", "prod"].includes(environment)
       : !publicKey || keySuggestsSandbox || urlSuggestsSandbox)

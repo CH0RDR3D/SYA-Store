@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server"
 import { sdk } from "@lib/config"
 
-function getLencoBaseUrl(secretKey?: string): string {
+function getLencoBaseUrl(secretKey?: string, isLocalRequest = false): string {
   const sandboxBaseUrl = "https://sandbox.lenco.co/access/v2"
 
-  if (process.env.NODE_ENV !== "production") {
+  if (process.env.NODE_ENV !== "production" || isLocalRequest) {
     const configuredUrl = process.env.LENCO_BASE_URL?.replace(/\/+$/, "")
     if (configuredUrl && !/sandbox/i.test(configuredUrl)) {
       throw new Error("Local Lenco verification only supports the sandbox API")
@@ -81,7 +81,12 @@ export async function GET(request: Request) {
   }
 
   try {
-    const baseUrl = getLencoBaseUrl(secretKey)
+    const hostname = new URL(request.url).hostname
+    const isLocalRequest =
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "::1"
+    const baseUrl = getLencoBaseUrl(secretKey, isLocalRequest)
     const cartResponse = await sdk.store.cart.retrieve(cartId)
     const cart = cartResponse.cart
     const response = await fetch(

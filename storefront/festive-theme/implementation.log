@@ -21,3 +21,7 @@ Cart and checkout follow-up
   and provides a status-check action for pending confirmations instead of completing unpaid orders.
 - Added server-side Lenco environment placeholders and updated the cart E2E fixture for the numeric input.
 - Live Google Maps and Lenco sandbox behavior remains unverified until valid local credentials are configured.
+- Aligned Lenco handling with its v2 docs: local runtime uses the sandbox widget/API, checkout waits for
+  server verification, and verified amount/currency/reference must match the Medusa cart.
+- Updated webhook signature verification to Lenco's documented HMAC-SHA512 format using a SHA-256
+  hash of the API token; no payment credentials are stored in the repository.
