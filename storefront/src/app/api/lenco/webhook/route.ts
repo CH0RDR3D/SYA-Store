@@ -5,7 +5,7 @@ import { sdk } from "@lib/config"
 /**
  * Lenco Webhook Handler (Lenco API v2.0)
  *
- * Verifies HMAC SHA-256 signature from `x-lenco-signature` header,
+ * Verifies Lenco's HMAC SHA-512 signature from `x-lenco-signature`,
  * maps transaction reference to Medusa cart, authorizes/captures
  * payment session, and completes cart into a confirmed order.
  */
@@ -13,15 +13,19 @@ import { sdk } from "@lib/config"
 function verifyLencoSignature(
   rawBody: string,
   signatureHeader: string | null,
-  secretKey: string
+  webhookHashKey: string
 ): boolean {
-  if (!signatureHeader || !secretKey) {
+  if (
+    !signatureHeader ||
+    !webhookHashKey ||
+    !/^[a-f0-9]{128}$/i.test(signatureHeader.trim())
+  ) {
     return false
   }
 
   try {
     const computedHmac = crypto
-      .createHmac("sha256", secretKey)
+      .createHmac("sha512", webhookHashKey)
       .update(rawBody)
       .digest("hex")
 
@@ -43,11 +47,23 @@ function verifyLencoSignature(
 }
 
 export async function POST(request: Request) {
-  const secretKey =
-    process.env.LENCO_WEBHOOK_SECRET ||
+  const apiToken =
     process.env.LENCO_SECRET_KEY ||
     process.env.LENCO_API_KEY ||
+    process.env.LENCO_KEY ||
     ""
+  const webhookHashKey =
+    process.env.LENCO_WEBHOOK_HASH_KEY ||
+    (apiToken
+      ? crypto.createHash("sha256").update(apiToken).digest("hex")
+      : "")
+
+  if (!webhookHashKey) {
+    return NextResponse.json(
+      { error: "Lenco webhook signature verification is not configured" },
+      { status: 503 }
+    )
+  }
 
   let rawBody = ""
   try {
@@ -61,17 +77,9 @@ export async function POST(request: Request) {
     request.headers.get("x-lenco-signature-sha256") ||
     request.headers.get("x-signature")
 
-  // Verify signature if secret is configured
-  if (secretKey && signatureHeader) {
-    const isValid = verifyLencoSignature(rawBody, signatureHeader, secretKey)
-    if (!isValid) {
-      console.warn("[Lenco Webhook] Invalid HMAC signature received.")
-      return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 })
-    }
-  } else if (!secretKey) {
-    console.warn(
-      "[Lenco Webhook] LENCO_WEBHOOK_SECRET or LENCO_SECRET_KEY is not set. Webhook received without signature validation."
-    )
+  if (!verifyLencoSignature(rawBody, signatureHeader, webhookHashKey)) {
+    console.warn("[Lenco Webhook] Missing or invalid signature received.")
+    return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 })
   }
 
   let event: any
@@ -107,8 +115,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true, ignored: true }, { status: 200 })
   }
 
-  // Extract cartId from reference (e.g., ref-cart_01JXYZ... or cart_01JXYZ...)
-  const cartIdMatch = reference.match(/(cart_[a-zA-Z0-9]+)/)
+  // The reference is generated as ref-{cart id}-{timestamp}.
+  const cartIdMatch = reference.match(/^ref-(cart_[a-zA-Z0-9]+)-\d+$/)
   const cartId = cartIdMatch ? cartIdMatch[1] : null
 
   if (!cartId) {
@@ -130,6 +138,32 @@ export async function POST(request: Request) {
     if (!cartRes?.cart) {
       console.log(`[Lenco Webhook] Cart ${cartId} not found or already completed.`)
       return NextResponse.json({ received: true, cartId, status: "cart_not_found_or_completed" }, { status: 200 })
+    }
+
+    const normalizeCurrency = (currency: unknown) => {
+      const code = String(currency || "").toUpperCase()
+      return code === "ZMK" ? "ZMW" : code
+    }
+    const amountInMinorUnits = (amount: unknown) => {
+      const value = Number(amount)
+      return Number.isFinite(value) ? Math.round(value * 100) : null
+    }
+    if (
+      normalizeCurrency(cartRes.cart.currency_code) !== normalizeCurrency(txData?.currency) ||
+      amountInMinorUnits(cartRes.cart.total) === null ||
+      amountInMinorUnits(cartRes.cart.total) !== amountInMinorUnits(txData?.amount)
+    ) {
+      console.error(
+        `[Lenco Webhook] Payment amount or currency mismatch for cart ${cartId}.`
+      )
+      return NextResponse.json(
+        {
+          received: true,
+          success: false,
+          error: "Payment amount or currency does not match the cart",
+        },
+        { status: 409 }
+      )
     }
 
     // 2. Initialize payment session if not already done

@@ -1,28 +1,26 @@
 import { getCategoriesList } from "@lib/data/categories"
-import { getCollectionsList } from "@lib/data/collections"
-import { Text, clx } from "@medusajs/ui"
+import { Text } from "@medusajs/ui"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import MedusaCTA from "@modules/layout/components/medusa-cta"
 import Logo from "@modules/layout/components/logo"
-import ThemeToggle from "@modules/layout/components/theme-toggle"
-import { MapPin, Phone, Mail, Clock } from "lucide-react"
+import SeasonFooterGreeting from "themes/components/SeasonFooterGreeting"
+import { MapPin, Phone, Mail, Clock, CreditCard, PackageCheck } from "lucide-react"
 
 /**
  * Redesigned, compact footer for SYA Store.
  * Organized into uncluttered columns for Brand, Essential Links, Categories, and Contact.
  */
 export default async function Footer() {
-  const { collections } = await getCollectionsList(0, 4)
   const { product_categories } = await getCategoriesList(0, 4)
 
   return (
     <footer className="border-t border-[var(--surface-border)] bg-[var(--surface-card)] w-full text-[var(--text-primary)] transition-colors duration-200">
-      <div className="content-container max-w-6xl mx-auto px-4 sm:px-6">
+      <div className="content-container mx-auto max-w-7xl px-4 sm:px-6">
         {/* Main Footer Columns */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 py-12">
+        <div className="grid grid-cols-1 gap-8 py-10 md:grid-cols-2 lg:grid-cols-[1.4fr_0.8fr_1.2fr_1.2fr] lg:gap-10 lg:py-12">
           
           {/* Brand & Address Column */}
-          <div className="lg:col-span-4 space-y-4">
+          <div className="space-y-4">
             <LocalizedClientLink
               href="/"
               className="inline-block transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none rounded-md"
@@ -41,7 +39,7 @@ export default async function Footer() {
           </div>
 
           {/* Quick Links Column */}
-          <div className="lg:col-span-2 space-y-3">
+          <div className="space-y-3">
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
               Quick Links
             </span>
@@ -82,7 +80,7 @@ export default async function Footer() {
           </div>
 
           {/* Categories & Collections Column */}
-          <div className="lg:col-span-3 space-y-3">
+          <div className="space-y-3">
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
               Featured Categories
             </span>
@@ -121,7 +119,7 @@ export default async function Footer() {
           </div>
 
           {/* Contact Column */}
-          <div className="lg:col-span-3 space-y-3">
+          <div className="space-y-3">
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
               Customer Support
             </span>
@@ -152,13 +150,30 @@ export default async function Footer() {
           </div>
 
         </div>
+        <section
+          className="mx-auto grid max-w-4xl grid-cols-1 gap-3 border-y border-[var(--surface-border)] py-5 sm:grid-cols-2 sm:gap-5"
+          aria-label="Payment and delivery information"
+        >
+          <div className="flex items-center justify-center gap-3 rounded-xl bg-[var(--app-bg)] px-4 py-4 text-center sm:justify-start sm:text-left">
+            <CreditCard className="h-5 w-5 shrink-0 text-[var(--accent,#f59e0b)]" aria-hidden="true" />
+            <span className="text-sm font-semibold">Lenco checkout</span>
+          </div>
+          <div className="flex items-center justify-center gap-3 rounded-xl bg-[var(--app-bg)] px-4 py-4 text-center sm:justify-start sm:text-left">
+            <PackageCheck className="h-5 w-5 shrink-0 text-[var(--accent,#f59e0b)]" aria-hidden="true" />
+            <span className="text-sm font-semibold">
+              Delivery or pickup options shown at checkout
+            </span>
+          </div>
+        </section>
+
+        <SeasonFooterGreeting />
 
         {/* Bottom Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between border-t border-[var(--surface-border)] py-6 text-xs text-[var(--text-muted)] gap-3">
+        <div className="flex flex-col items-center justify-between gap-4 border-t border-[var(--surface-border)] py-6 text-center text-xs text-[var(--text-muted)] sm:flex-row sm:text-left">
           <Text className="txt-compact-small">
             © {new Date().getFullYear()} SYA General Dealers LTD - Lusaka. All rights reserved.
           </Text>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-end">
             <LocalizedClientLink href="/about" className="hover:text-[var(--text-primary)] transition">
               About
             </LocalizedClientLink>

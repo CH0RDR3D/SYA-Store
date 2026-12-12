@@ -1,6 +1,17 @@
 import { NextResponse } from "next/server"
+import { sdk } from "@lib/config"
 
 function getLencoBaseUrl(secretKey?: string): string {
+  const sandboxBaseUrl = "https://sandbox.lenco.co/access/v2"
+
+  if (process.env.NODE_ENV !== "production") {
+    const configuredUrl = process.env.LENCO_BASE_URL?.replace(/\/+$/, "")
+    if (configuredUrl && !/sandbox/i.test(configuredUrl)) {
+      throw new Error("Local Lenco verification only supports the sandbox API")
+    }
+    return configuredUrl || sandboxBaseUrl
+  }
+
   if (process.env.LENCO_BASE_URL) {
     let url = process.env.LENCO_BASE_URL.replace(/\/+$/, "")
     if (!url.includes("/access/v2")) {
@@ -14,12 +25,14 @@ function getLencoBaseUrl(secretKey?: string): string {
     process.env.NEXT_PUBLIC_LENCO_KEY ||
     process.env.NEXT_PUBLIC_LENCO_PUBLIC_KEY ||
     ""
-  const isSandbox =
-    !key ||
-    key.startsWith("sec-test-") ||
-    key.startsWith("pub-test-") ||
-    key.includes("test") ||
-    key.includes("sandbox")
+  const environment = (
+    process.env.LENCO_ENV ||
+    process.env.NEXT_PUBLIC_LENCO_ENV ||
+    ""
+  ).trim().toLowerCase()
+  const isSandbox = environment
+    ? !["live", "production", "prod"].includes(environment)
+    : !key || /test|sandbox/i.test(key)
   return isSandbox
     ? "https://sandbox.lenco.co/access/v2"
     : "https://api.lenco.co/access/v2"
@@ -31,10 +44,22 @@ export async function GET(request: Request) {
     searchParams.get("reference") ||
     searchParams.get("transaction_id") ||
     searchParams.get("id")
+  const cartId = searchParams.get("cart_id")
 
   if (!reference || reference === "undefined" || reference === "null") {
     return NextResponse.json(
       { success: false, error: "Missing or invalid reference parameter" },
+      { status: 400 }
+    )
+  }
+
+  if (
+    !cartId ||
+    !/^cart_[a-zA-Z0-9]+$/.test(cartId) ||
+    !new RegExp(`^ref-${cartId}-\\d+$`).test(reference)
+  ) {
+    return NextResponse.json(
+      { success: false, error: "Payment reference does not match a valid cart" },
       { status: 400 }
     )
   }
@@ -55,11 +80,10 @@ export async function GET(request: Request) {
     )
   }
 
-  const baseUrl = getLencoBaseUrl(secretKey)
-
   try {
-    console.log(`[Lenco Verify] Verifying payment reference: ${reference} against ${baseUrl}`)
-
+    const baseUrl = getLencoBaseUrl(secretKey)
+    const cartResponse = await sdk.store.cart.retrieve(cartId)
+    const cart = cartResponse.cart
     const response = await fetch(
       `${baseUrl}/collections/status/${encodeURIComponent(reference)}`,
       {
@@ -74,15 +98,15 @@ export async function GET(request: Request) {
     )
 
     const data = await response.json()
-    console.log("[Lenco Verify] Response status:", response.status, "data:", data)
+    console.info("[Lenco Verify] Transaction status response:", response.status)
 
-    // Lenco API v2.0 response schema:
-    // { status: true, message: "...", data: { status: "successful" | "settled" | "completed", reference, amount, currency } }
     const txData = data?.data || data
     const txStatus = (txData?.status || data?.status || "").toString().toLowerCase()
+    const hasMatchingReference = txData?.reference === reference
 
     const isSuccessful =
       response.ok &&
+      hasMatchingReference &&
       (data.status === true || data.status === "successful") &&
       (txStatus === "successful" ||
         txStatus === "settled" ||
@@ -90,6 +114,30 @@ export async function GET(request: Request) {
         txStatus === "true")
 
     if (isSuccessful) {
+      const expectedCurrency = String(cart.currency_code || "").toUpperCase()
+      const actualCurrency = String(txData?.currency || "").toUpperCase()
+      const normalizedExpectedCurrency =
+        expectedCurrency === "ZMK" ? "ZMW" : expectedCurrency
+      const amountInMinorUnits = (value: unknown) => {
+        const amount = Number(value)
+        return Number.isFinite(amount) ? Math.round(amount * 100) : null
+      }
+
+      if (
+        normalizedExpectedCurrency !== actualCurrency ||
+        amountInMinorUnits(cart.total) === null ||
+        amountInMinorUnits(cart.total) !== amountInMinorUnits(txData?.amount)
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            status: "mismatch",
+            message: "The verified payment amount or currency does not match this cart.",
+          },
+          { status: 409 }
+        )
+      }
+
       return NextResponse.json({
         success: true,
         status: "successful",
@@ -97,7 +145,6 @@ export async function GET(request: Request) {
         transactionId: txData?.id,
         amount: txData?.amount,
         currency: txData?.currency,
-        data: txData,
       })
     }
 
@@ -113,17 +160,24 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: false,
+        referenceMismatch: !hasMatchingReference,
         isIpWhitelistError,
         status: txStatus || "unverified",
         message: message || "Transaction status is not successful",
-        data: txData,
       },
       { status: response.status >= 400 ? response.status : 400 }
     )
   } catch (error) {
     console.error("[Lenco Verify] Fetch error:", error)
     return NextResponse.json(
-      { success: false, error: "Verification failed", details: String(error) },
+      {
+        success: false,
+        error: "Verification failed",
+        details:
+          process.env.NODE_ENV === "development"
+            ? String(error)
+            : undefined,
+      },
       { status: 500 }
     )
   }

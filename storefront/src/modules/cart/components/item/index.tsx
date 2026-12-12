@@ -4,7 +4,6 @@ import { Table, Text, clx } from "@medusajs/ui"
 
 import { updateLineItem } from "@lib/data/cart"
 import { HttpTypes } from "@medusajs/types"
-import CartItemSelect from "@modules/cart/components/cart-item-select"
 import ErrorMessage from "@modules/checkout/components/error-message"
 import DeleteButton from "@modules/common/components/delete-button"
 import LineItemOptions from "@modules/common/components/line-item-options"
@@ -14,7 +13,7 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import Spinner from "@modules/common/icons/spinner"
 import Thumbnail from "@modules/products/components/thumbnail"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 type ItemProps = {
   item: HttpTypes.StoreCartLineItem
@@ -26,14 +25,29 @@ const Item = ({ item, type = "full", currencyCode }: ItemProps) => {
   const activeCurrencyCode = currencyCode || (item.variant as any)?.prices?.[0]?.currency_code || "zmw"
   const [updating, setUpdating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [quantityDraft, setQuantityDraft] = useState(String(item.quantity))
   const router = useRouter()
 
   const product = item.product || item.variant?.product
   const { handle } = product ?? {}
 
-  const changeQuantity = async (quantity: number) => {
-    if (!Number.isFinite(quantity) || quantity < 1) {
-      setError("Invalid quantity selected")
+  useEffect(() => {
+    setQuantityDraft(String(item.quantity))
+  }, [item.quantity])
+
+  const changeQuantity = async () => {
+    const quantity = Number(quantityDraft)
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+      setQuantityDraft(String(item.quantity))
+      setError("Enter a whole quantity of at least 1")
+      return
+    }
+
+    if (quantity === item.quantity) {
+      return
+    }
+
+    if (updating) {
       return
     }
 
@@ -50,16 +64,13 @@ const Item = ({ item, type = "full", currencyCode }: ItemProps) => {
         router.refresh()
       })
       .catch((err) => {
+        setQuantityDraft(String(item.quantity))
         setError(err?.message || "Failed to update item quantity")
       })
       .finally(() => {
         setUpdating(false)
       })
   }
-
-  // TODO: Update this to grab the actual max inventory
-  const maxQtyFromInventory = 10
-  const maxQuantity = item.variant?.manage_inventory ? 10 : maxQtyFromInventory
 
   return (
     <Table.Row className="w-full" data-testid="product-row">
@@ -81,7 +92,7 @@ const Item = ({ item, type = "full", currencyCode }: ItemProps) => {
 
       <Table.Cell className="text-left">
         <Text
-          className="txt-medium-plus text-ui-fg-base"
+          className="txt-medium-plus text-ui-fg-base break-words"
           data-testid="product-title"
         >
           {item.product_title}
@@ -91,31 +102,32 @@ const Item = ({ item, type = "full", currencyCode }: ItemProps) => {
 
       {type === "full" && (
         <Table.Cell>
-          <div className="flex gap-2 items-center w-28">
+          <div className="flex gap-2 items-center">
             <DeleteButton
               id={item.id}
               variantId={item.variant_id}
               productId={item.product_id}
               data-testid="product-delete-button"
             />
-            <CartItemSelect
-              value={item.quantity}
-              onChange={(value) => changeQuantity(Number(value.target.value))}
-              className="w-14 h-10 p-4"
+            <input
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              value={quantityDraft}
+              onChange={(event) => setQuantityDraft(event.target.value)}
+              onBlur={() => void changeQuantity()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  event.currentTarget.blur()
+                }
+              }}
+              disabled={updating}
+              aria-label={`Quantity for ${item.product_title}`}
+              className="h-10 w-20 rounded-md border border-[var(--surface-border)] bg-[var(--surface-card)] px-2 text-center text-sm text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-60"
               data-testid="product-select-button"
-            >
-              {/* TODO: Update this with the v2 way of managing inventory */}
-              {Array.from(
-                {
-                  length: Math.min(maxQuantity, 10),
-                },
-                (_, i) => (
-                  <option value={i + 1} key={i}>
-                    {i + 1}
-                  </option>
-                )
-              )}
-            </CartItemSelect>
+            />
             {updating && <Spinner />}
           </div>
           <ErrorMessage error={error} data-testid="product-error-message" />

@@ -3,7 +3,7 @@
 import { Popover, Transition } from "@headlessui/react"
 import { Button } from "@medusajs/ui"
 import { usePathname } from "next/navigation"
-import { Fragment, useEffect, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 
 import { convertToLocale } from "@lib/util/money"
 import { HttpTypes } from "@medusajs/types"
@@ -18,13 +18,20 @@ const CartDropdown = ({
 }: {
   cart?: HttpTypes.StoreCart | null
 }) => {
-  const [activeTimer, setActiveTimer] = useState<NodeJS.Timer | undefined>(
-    undefined
-  )
+  const activeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [cartDropdownOpen, setCartDropdownOpen] = useState(false)
 
-  const open = () => setCartDropdownOpen(true)
-  const close = () => setCartDropdownOpen(false)
+  const clearActiveTimer = useCallback(() => {
+    if (activeTimer.current !== null) {
+      clearTimeout(activeTimer.current)
+      activeTimer.current = null
+    }
+  }, [])
+
+  const close = useCallback(() => {
+    clearActiveTimer()
+    setCartDropdownOpen(false)
+  }, [clearActiveTimer])
 
   const totalItems =
     cartState?.items?.reduce((acc, item) => {
@@ -32,56 +39,51 @@ const CartDropdown = ({
     }, 0) || 0
 
   const subtotal = cartState?.subtotal ?? 0
-  const itemRef = useRef<number>(totalItems || 0)
+  const previousTotalItems = useRef(totalItems)
 
-  const timedOpen = () => {
-    open()
+  const timedOpen = useCallback(() => {
+    clearActiveTimer()
+    setCartDropdownOpen(true)
+    activeTimer.current = setTimeout(() => {
+      activeTimer.current = null
+      setCartDropdownOpen(false)
+    }, 5000)
+  }, [clearActiveTimer])
 
-    const timer = setTimeout(close, 5000)
+  const openAndCancel = useCallback(() => {
+    clearActiveTimer()
+    setCartDropdownOpen(true)
+  }, [clearActiveTimer])
 
-    setActiveTimer(timer)
-  }
-
-  const openAndCancel = () => {
-    if (activeTimer) {
-      clearTimeout(activeTimer)
-    }
-
-    open()
-  }
-
-  // Clean up the timer when the component unmounts
   useEffect(() => {
-    return () => {
-      if (activeTimer) {
-        clearTimeout(activeTimer)
-      }
-    }
-  }, [activeTimer])
+    return clearActiveTimer
+  }, [clearActiveTimer])
 
   const pathname = usePathname()
 
   // open cart dropdown when modifying the cart items, but only if we're not on the cart page
   useEffect(() => {
-    if (itemRef.current !== totalItems && !pathname.includes("/cart")) {
+    if (previousTotalItems.current !== totalItems && !pathname.includes("/cart")) {
       timedOpen()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [totalItems, itemRef.current])
+    previousTotalItems.current = totalItems
+  }, [pathname, timedOpen, totalItems])
 
   return (
     <div
-      className="h-full z-50"
+      className="relative z-50 h-full"
       onMouseEnter={openAndCancel}
       onMouseLeave={close}
     >
       <Popover className="relative h-full">
-        <Popover.Button className="h-full focus:outline-none">
-          <LocalizedClientLink
-            className="hover:text-ui-fg-base focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none rounded-md px-1.5 py-1"
-            href="/cart"
-            data-testid="nav-cart-link"
-          >{`Cart (${totalItems})`}</LocalizedClientLink>
+        <Popover.Button
+          as={LocalizedClientLink}
+          className="inline-flex min-h-11 items-center rounded-md px-2 py-1 text-[var(--accent,#f59e0b)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)]"
+          href="/cart"
+          data-testid="nav-cart-link"
+          aria-label={`Shopping cart, ${totalItems} items`}
+        >
+          Cart ({totalItems})
         </Popover.Button>
         <Transition
           show={cartDropdownOpen}
@@ -95,7 +97,7 @@ const CartDropdown = ({
         >
           <Popover.Panel
             static
-            className="hidden small:block absolute top-[calc(100%+1px)] right-0 bg-[var(--surface-card)] border-x border-b border-[var(--surface-border)] w-[420px] text-ui-fg-base"
+            className="hidden small:block absolute top-[calc(100%+1px)] right-0 z-[110] w-[420px] max-w-[calc(100vw-1rem)] border-x border-b border-[var(--surface-border)] bg-[var(--surface-card)] text-ui-fg-base shadow-xl"
             data-testid="nav-cart-dropdown"
           >
             <div className="p-4 flex items-center justify-center">
@@ -103,8 +105,8 @@ const CartDropdown = ({
             </div>
             {cartState && cartState.items?.length ? (
               <>
-                <div className="overflow-y-scroll max-h-[402px] px-4 grid grid-cols-1 gap-y-8 no-scrollbar p-px">
-                  {cartState.items
+                <div className="grid max-h-[402px] grid-cols-1 gap-y-4 overflow-y-auto px-3 py-1 no-scrollbar">
+                  {[...cartState.items]
                     .sort((a, b) => {
                       return (a.created_at ?? "") > (b.created_at ?? "")
                         ? -1
@@ -115,13 +117,13 @@ const CartDropdown = ({
 
                       return (
                         <div
-                          className="grid grid-cols-[122px_1fr] gap-x-4"
+                          className="grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3"
                           key={item.id}
                           data-testid="cart-item"
                         >
                           <LocalizedClientLink
                             href={`/products/${product?.handle}`}
-                            className="w-24"
+                            className="w-24 shrink-0"
                           >
                             <Thumbnail
                               thumbnail={product?.thumbnail}
@@ -129,33 +131,33 @@ const CartDropdown = ({
                               size="square"
                             />
                           </LocalizedClientLink>
-                          <div className="flex flex-col justify-between flex-1">
-                            <div className="flex flex-col flex-1">
-                              <div className="flex items-start justify-between">
-                                <div className="flex flex-col overflow-ellipsis whitespace-nowrap mr-4 w-[180px]">
-                                  <h3 className="text-base-regular overflow-hidden text-ellipsis">
-                                    <LocalizedClientLink
-                                      href={`/products/${product?.handle}`}
-                                      data-testid="product-link"
-                                    >
-                                      {item.title}
-                                    </LocalizedClientLink>
-                                  </h3>
-                                  <LineItemOptions
-                                    variant={item.variant}
-                                    data-testid="cart-item-variant"
-                                    data-value={item.variant}
-                                  />
-                                  <span
-                                    data-testid="cart-item-quantity"
-                                    data-value={item.quantity}
+                          <div className="flex min-w-0 flex-col justify-between">
+                            <div className="flex min-w-0 items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <h3 className="line-clamp-2 break-words text-base-regular">
+                                  <LocalizedClientLink
+                                    href={`/products/${product?.handle}`}
+                                    data-testid="product-link"
                                   >
-                                    Quantity: {item.quantity}
-                                  </span>
-                                </div>
-                                <div className="flex justify-end">
-                                  <LineItemPrice item={item} style="tight" currencyCode={cartState?.currency_code ?? "zmw"} />
-                                </div>
+                                    {item.title}
+                                  </LocalizedClientLink>
+                                </h3>
+                                <LineItemOptions
+                                  variant={item.variant}
+                                  className="whitespace-normal break-words"
+                                  data-testid="cart-item-variant"
+                                  data-value={item.variant}
+                                />
+                                <span
+                                  className="block text-small-regular"
+                                  data-testid="cart-item-quantity"
+                                  data-value={item.quantity}
+                                >
+                                  Quantity: {item.quantity}
+                                </span>
+                              </div>
+                              <div className="shrink-0 whitespace-nowrap text-right">
+                                <LineItemPrice item={item} style="tight" currencyCode={cartState?.currency_code ?? "zmw"} />
                               </div>
                             </div>
                             <DeleteButton

@@ -17,6 +17,19 @@ interface LencoButtonProps {
   cart: HttpTypes.StoreCart
 }
 
+const isNextRedirectError = (error: unknown) => {
+  if (!error || typeof error !== "object") {
+    return String(error).includes("NEXT_REDIRECT")
+  }
+
+  const redirectError = error as { message?: unknown; digest?: unknown }
+  return (
+    redirectError.message === "NEXT_REDIRECT" ||
+    (typeof redirectError.digest === "string" &&
+      redirectError.digest.startsWith("NEXT_REDIRECT"))
+  )
+}
+
 export default function LencoButton({ cart }: LencoButtonProps) {
   const [submitting, setSubmitting] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string>("Processing payment...")
@@ -26,8 +39,12 @@ export default function LencoButton({ cart }: LencoButtonProps) {
   const [runtimePublicKey, setRuntimePublicKey] = useState<string>("")
   const [isSandboxEnv, setIsSandboxEnv] = useState<boolean>(true)
   const [keyResolved, setKeyResolved] = useState(false)
+  const [configurationError, setConfigurationError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [pendingReference, setPendingReference] = useState<string | null>(null)
+  const [paymentNeedsReview, setPaymentNeedsReview] = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const stopPolling = useCallback(() => {
@@ -67,8 +84,7 @@ export default function LencoButton({ cart }: LencoButtonProps) {
         setScriptReady(true)
         return
       }
-      // If script src changed between sandbox/live, replace it
-      if (existing.src !== src) {
+      if (existing.src !== src || existing.dataset.loadError === "true") {
         existing.remove()
       } else {
         return
@@ -83,9 +99,13 @@ export default function LencoButton({ cart }: LencoButtonProps) {
       if (window.LencoPay) {
         setScriptReady(true)
         setLoadError(null)
+      } else {
+        script.dataset.loadError = "true"
       }
     }
     script.onerror = () => {
+      script.dataset.loadError = "true"
+      script.remove()
       setLoadError("Failed to load Lenco payment script. Please check your connection and retry.")
     }
     document.head.appendChild(script)
@@ -107,6 +127,7 @@ export default function LencoButton({ cart }: LencoButtonProps) {
         if (Date.now() > deadline) {
           stopPolling()
           if (!window.LencoPay) {
+            document.getElementById(LENCO_SCRIPT_ID)?.remove()
             setLoadError("Lenco payment widget timed out while initializing. Please retry.")
           }
         }
@@ -122,18 +143,41 @@ export default function LencoButton({ cart }: LencoButtonProps) {
     const abortTimer = setTimeout(() => controller.abort(), 4000)
 
     fetch("/api/lenco/config", { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!mounted || !data) return
-        if (data.publicKey) {
-          setRuntimePublicKey(data.publicKey.trim())
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error("Unable to load payment configuration")
         }
+        return res.json()
+      })
+      .then((data) => {
+        if (!mounted) return
+        const publicKey =
+          typeof data.publicKey === "string" ? data.publicKey.trim() : ""
+        if (!publicKey) {
+          setConfigurationError(
+            "Lenco is not configured. Add a sandbox public key and server secret key to the storefront environment, then restart it."
+          )
+          return
+        }
+        if (data.serverVerificationConfigured !== true) {
+          setConfigurationError(
+            "Lenco server verification is not configured. Add LENCO_SECRET_KEY to the storefront server environment, then restart it."
+          )
+          return
+        }
+        setRuntimePublicKey(publicKey)
         if (typeof data.isSandbox === "boolean") {
           setIsSandboxEnv(data.isSandbox)
         }
       })
-      .catch(() => {
-        // Fall back to NEXT_PUBLIC_* env vars
+      .catch((configError: Error) => {
+        if (mounted) {
+          setConfigurationError(
+            controller.signal.aborted
+              ? "Loading Lenco configuration timed out. Check the storefront server and retry."
+              : configError.message || "Unable to load Lenco configuration"
+          )
+        }
       })
       .finally(() => {
         clearTimeout(abortTimer)
@@ -151,6 +195,7 @@ export default function LencoButton({ cart }: LencoButtonProps) {
 
   // Inject script once key & environment are determined
   useEffect(() => {
+    if (configurationError) return
     if (window.LencoPay) {
       setScriptReady(true)
       return
@@ -164,32 +209,87 @@ export default function LencoButton({ cart }: LencoButtonProps) {
     return () => {
       stopPolling()
     }
-  }, [keyResolved, injectLencoScript, startPolling, stopPolling])
+  }, [
+    configurationError,
+    keyResolved,
+    injectLencoScript,
+    startPolling,
+    stopPolling,
+  ])
 
-  const handlePayment = async () => {
+  const verifyAndCompleteOrder = async (reference: string) => {
+    setSubmitting(true)
     setError(null)
+    setNotice(null)
+    setStatusMessage("Verifying payment...")
 
-    if (!window.LencoPay) {
-      console.warn("[Lenco] Window.LencoPay not ready, retrying script injection...")
-      setScriptReady(false)
-      startPolling(6000)
-      setError("Initializing payment gateway. Please tap again in a moment.")
+    let verifyData: any
+    try {
+      const params = new URLSearchParams({
+        reference,
+        cart_id: cart.id,
+      })
+      const verifyResponse = await fetch(
+        `/api/lenco/verify?${params.toString()}`,
+        { cache: "no-store" }
+      )
+      verifyData = await verifyResponse.json()
+
+      const transactionStatus = String(
+        verifyData?.status || verifyData?.data?.status || ""
+      ).toLowerCase()
+      const isSuccessful =
+        verifyResponse.ok &&
+        (verifyData?.success === true ||
+          ["successful", "settled", "completed"].includes(transactionStatus))
+
+      if (!isSuccessful) {
+        const message =
+          verifyData?.message ||
+          verifyData?.error ||
+          "Lenco has not confirmed this payment yet."
+        if (
+          verifyData?.status === "mismatch" ||
+          verifyData?.referenceMismatch === true
+        ) {
+          setPendingReference(null)
+          setPaymentNeedsReview(true)
+          setError(
+            `${message} Do not retry payment; contact Customer Care with reference ${reference}.`
+          )
+        } else if (
+          !verifyResponse.ok ||
+          ["pending", "processing", "initiated", "unverified"].includes(transactionStatus)
+        ) {
+          setNotice(`${message} The order will be completed only after Lenco confirms payment.`)
+        } else {
+          setPendingReference(null)
+          setError(message)
+        }
+        setSubmitting(false)
+        return
+      }
+    } catch {
+      setError(
+        "Unable to verify this payment. Do not retry it until its status is confirmed; contact Customer Care with your payment reference."
+      )
+      setSubmitting(false)
       return
     }
 
-    setSubmitting(true)
-    setStatusMessage("Preparing payment...")
-
+    setPendingReference(null)
+    setStatusMessage("Payment verified. Completing your order...")
     try {
-      // Medusa Rail Guard: Ensure payment session is initialized before opening widget
-      await initiatePaymentSession(cart, { provider_id: "pp_system_default" }).catch(
-        (sessionErr) => {
-          console.warn("[Lenco] Payment session pre-init note:", sessionErr?.message)
-        }
+      await initiatePaymentSession(cart, { provider_id: "pp_system_default" })
+      await placeOrder()
+    } catch (orderError) {
+      if (isNextRedirectError(orderError)) {
+        throw orderError
+      }
+      setPendingReference(reference)
+      setError(
+        `Payment was verified, but the order could not be completed. Contact Customer Care with reference ${reference}.`
       )
-      performPayment()
-    } catch (err: any) {
-      setError("Failed to prepare checkout session: " + (err?.message || "Unknown error"))
       setSubmitting(false)
     }
   }
@@ -217,19 +317,16 @@ export default function LencoButton({ cart }: LencoButtonProps) {
     let currency = (cart.currency_code || "ZMW").toUpperCase()
     if (currency === "ZMK") currency = "ZMW"
 
-    const email = cart.email || `customer-${cart.id.slice(-6)}@example.com`
+    const email = cart.email?.trim()
+    if (!email) {
+      setError("Enter a valid email address in checkout before paying with Lenco.")
+      setSubmitting(false)
+      return
+    }
     const firstName = cart.shipping_address?.first_name || "Customer"
     const lastName = cart.shipping_address?.last_name || ""
     const phone = cart.shipping_address?.phone || ""
     const reference = `ref-${cart.id}-${Date.now()}`
-
-    console.log("[Lenco] Launching LencoPay.getPaid with:", {
-      reference,
-      amount,
-      currency,
-      email,
-      phone,
-    })
 
     try {
       window.LencoPay.getPaid({
@@ -246,112 +343,62 @@ export default function LencoButton({ cart }: LencoButtonProps) {
           email,
         },
         onSuccess: async (response: any) => {
-          console.log("[Lenco] onSuccess callback fired:", response)
-          setStatusMessage("Verifying payment with Medusa...")
-
-          const effectiveRef =
+          const effectiveRef = String(
             response?.reference ||
             response?.transaction_id ||
             response?.id ||
             reference
-
-          try {
-            // 1. Verify transaction via server endpoint
-            const verifyRes = await fetch(
-              `/api/lenco/verify?reference=${encodeURIComponent(effectiveRef)}`
-            )
-            const verifyData = await verifyRes.json()
-            console.log("[Lenco] Server verification response:", verifyRes.status, verifyData)
-
-            const isSuccess =
-              verifyData?.success === true ||
-              verifyData?.status === "successful" ||
-              verifyData?.data?.status === "successful" ||
-              verifyData?.status === "settled" ||
-              verifyData?.data?.status === "settled" ||
-              verifyData?.status === "completed" ||
-              verifyData?.data?.status === "completed"
-
-            const isIpWhitelistError =
-              verifyData?.isIpWhitelistError === true ||
-              verifyData?.message?.toLowerCase()?.includes("ip address is not whitelisted") ||
-              verifyData?.message?.toLowerCase()?.includes("whitelist")
-
-            if (isSuccess || isIpWhitelistError) {
-              if (isIpWhitelistError) {
-                console.warn(
-                  `[Lenco] Server IP whitelist notice received; widget verified transaction ${effectiveRef}. Finalizing Medusa order.`
-                )
-              }
-              setStatusMessage("Payment confirmed! Completing order...")
-              await initiatePaymentSession(cart, { provider_id: "pp_system_default" })
-              await placeOrder()
-            } else {
-              setError(
-                verifyData?.message ||
-                  "Payment verification failed. Please contact support with reference: " + effectiveRef
-              )
-              setSubmitting(false)
-            }
-          } catch (err: any) {
-            if (
-              err?.message === "NEXT_REDIRECT" ||
-              err?.digest?.startsWith("NEXT_REDIRECT") ||
-              String(err).includes("NEXT_REDIRECT")
-            ) {
-              throw err
-            }
-            console.error("[Lenco] Verification exception:", err)
-            try {
-              setStatusMessage("Finalizing order...")
-              await initiatePaymentSession(cart, { provider_id: "pp_system_default" })
-              await placeOrder()
-            } catch (placeErr: any) {
-              if (
-                placeErr?.message === "NEXT_REDIRECT" ||
-                placeErr?.digest?.startsWith("NEXT_REDIRECT") ||
-                String(placeErr).includes("NEXT_REDIRECT")
-              ) {
-                throw placeErr
-              }
-              setError("Error placing order: " + (placeErr?.message || err.message))
-              setSubmitting(false)
-            }
-          }
+          )
+          setPendingReference(effectiveRef)
+          await verifyAndCompleteOrder(effectiveRef)
         },
         onClose: () => {
-          console.log("[Lenco] Widget closed by user.")
           setSubmitting(false)
         },
-        onConfirmationPending: async () => {
-          console.log("[Lenco] onConfirmationPending (Mobile Money)")
-          setStatusMessage("Mobile money confirmation pending. Placing order...")
-          try {
-            await initiatePaymentSession(cart, { provider_id: "pp_system_default" })
-            await placeOrder()
-          } catch (err: any) {
-            if (
-              err?.message === "NEXT_REDIRECT" ||
-              err?.digest?.startsWith("NEXT_REDIRECT") ||
-              String(err).includes("NEXT_REDIRECT")
-            ) {
-              throw err
-            }
-            setError("Error completing order: " + err.message)
-            setSubmitting(false)
-          }
+        onConfirmationPending: async (response: any) => {
+          const effectiveRef = String(response?.reference || reference)
+          setPendingReference(effectiveRef)
+          setNotice(
+            "Mobile money approval is pending. Confirm it on your phone, then check the payment status here."
+          )
+          setSubmitting(false)
         },
         onError: (sdkError: any) => {
-          console.error("[Lenco] onError fired:", sdkError)
           setError("Payment gateway error: " + (sdkError?.message || "Payment attempt failed"))
           setSubmitting(false)
         },
       })
     } catch (widgetException: any) {
-      console.error("[Lenco] Exception executing LencoPay.getPaid:", widgetException)
       setError("Could not launch payment widget: " + (widgetException?.message || "Unknown error"))
       setSubmitting(false)
     }
+  }
+
+  const handlePayment = () => {
+    setError(null)
+    setNotice(null)
+
+    if (!window.LencoPay) {
+      setScriptReady(false)
+      startPolling(6000)
+      setError("Initializing payment gateway. Please tap again in a moment.")
+      return
+    }
+
+    setSubmitting(true)
+    setStatusMessage("Preparing payment...")
+    performPayment()
+  }
+
+  if (configurationError) {
+    return (
+      <div
+        className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-[var(--text-primary)]"
+        role="alert"
+      >
+        {configurationError}
+      </div>
+    )
   }
 
   if (loadError) {
@@ -383,7 +430,7 @@ export default function LencoButton({ cart }: LencoButtonProps) {
       <button
         type="button"
         onClick={handlePayment}
-        disabled={submitting}
+        disabled={submitting || Boolean(pendingReference) || paymentNeedsReview}
         className="w-full flex items-center justify-center gap-x-2 px-6 py-3 bg-amber-500 hover:bg-amber-600 text-black font-semibold rounded-lg transition-colors duration-200 disabled:opacity-60 disabled:cursor-not-allowed shadow-md"
         data-testid="pay-with-lenco-button"
       >
@@ -409,15 +456,25 @@ export default function LencoButton({ cart }: LencoButtonProps) {
 
       {error && (
         <div className="w-full text-center">
-          <p className="text-xs text-red-500 font-medium">{error}</p>
-          <button
-            type="button"
-            onClick={handlePayment}
-            className="mt-1 text-xs text-amber-500 hover:underline font-medium"
-          >
-            Try again
-          </button>
+          <p className="text-xs text-red-500 font-medium" role="alert">{error}</p>
         </div>
+      )}
+      {notice && (
+        <p
+          className="w-full text-center text-xs text-amber-700 dark:text-amber-300"
+          role="status"
+        >
+          {notice}
+        </p>
+      )}
+      {pendingReference && !submitting && !paymentNeedsReview && (
+        <button
+          type="button"
+          onClick={() => void verifyAndCompleteOrder(pendingReference)}
+          className="text-xs font-medium text-amber-600 hover:underline"
+        >
+          Check payment status
+        </button>
       )}
     </div>
   )

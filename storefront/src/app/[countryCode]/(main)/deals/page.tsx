@@ -8,8 +8,8 @@ import DealsTemplate from "@modules/deals/templates/DealsTemplate"
 export const revalidate = 0
 
 export const metadata: Metadata = {
-  title: "Today's Deals - Daily Discounts & Offers",
-  description: "Exclusive daily deals and promotional prices, updated every 24 hours.",
+  title: "Current Offers",
+  description: "Browse products with an active sale price.",
 }
 
 type Params = {
@@ -37,19 +37,11 @@ export default async function DealsPage(props: Params) {
 
   // Curate today's deals using the Date function seed
   const dealsProducts = getDailyDealsProducts(products, 12)
-  const todayDate = new Date().toLocaleDateString("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  })
-
   return (
     <DealsTemplate
       dealsProducts={dealsProducts}
       allProducts={products}
       region={region}
-      todayDate={todayDate}
     />
   )
 }

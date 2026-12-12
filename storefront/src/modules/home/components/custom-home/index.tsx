@@ -7,6 +7,8 @@ import EditorsPickCarousel from "../editor-picks"
 import CategoryCarousel from "../category-carousel"
 import CollectionsPreview from "../collections-preview"
 import FeedbackBanner from "@modules/common/components/feedback-banner"
+import GiftGuides from "themes/components/GiftGuides"
+import SeasonDivider from "themes/components/SeasonDivider"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { HttpTypes } from "@medusajs/types"
@@ -46,9 +48,15 @@ export default function CustomHomeLayout({
   // Separate deals (discounted) from standard products — memoized for smooth searching
   const dealsProducts = useMemo(() => {
     return products.filter((p) => {
-      const calc = p.variants?.[0]?.calculated_price?.calculated_amount ?? 0
-      const orig = p.variants?.[0]?.calculated_price?.original_amount ?? 0
-      return orig > calc
+      return p.variants?.some((variant) => {
+        const price = variant.calculated_price
+        return (
+          price?.calculated_price?.price_list_type === "sale" &&
+          typeof price.original_amount === "number" &&
+          typeof price.calculated_amount === "number" &&
+          price.original_amount > price.calculated_amount
+        )
+      })
     })
   }, [products])
 
@@ -134,8 +142,9 @@ export default function CustomHomeLayout({
         </form>
       </div>
 
-      {/* ── Feedback Banner Strip ────────────────────────────────── */}
-      <FeedbackBanner containerClassName="max-w-7xl mx-auto px-4 mt-6" />
+      {/* ── Seasonal gift guides (renders nothing outside a season) ── */}
+      <GiftGuides />
+      <SeasonDivider />
 
       {/* ── Featured Collections Interactive Preview ─────────────── */}
       <CollectionsPreview
@@ -159,8 +168,8 @@ export default function CustomHomeLayout({
           <ProductGrid
             products={dealsProducts.slice(0, 8)}
             region={region}
-            title="Today's Deals"
-            subtitle="Handpicked discounts — updated daily"
+            title="Current offers"
+            subtitle="Products with active sale pricing."
             accentColor="emerald"
             viewAllHref="/deals"
           />
@@ -192,8 +201,8 @@ export default function CustomHomeLayout({
           <ProductGrid
             products={recentProducts.slice(0, 8)}
             region={region}
-            title="New Arrivals & Recent Products"
-            subtitle="Just landed in the store across all categories"
+            title="Latest Products"
+            subtitle="Recently added to the catalog."
             accentColor="violet"
             viewAllHref="/new-arrivals"
           />
@@ -201,6 +210,12 @@ export default function CustomHomeLayout({
       </div>
 
       {/* ── Footer CTA ────────────────────────────────────────── */}
+      {/* ── Feedback strip: moved below the products so shoppers see products first ── */}
+      <FeedbackBanner
+        variant="compact"
+        containerClassName="mx-auto mt-10 w-full max-w-7xl px-4 sm:px-6"
+      />
+
       <div className="max-w-7xl mx-auto px-4 mt-16 text-center">
         <p className="text-xs uppercase tracking-widest mb-3 font-semibold" style={{ color: "var(--text-muted)" }}>Ready to explore?</p>
         <Link

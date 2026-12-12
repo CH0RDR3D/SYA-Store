@@ -13,6 +13,7 @@ import MobileActions from "./mobile-actions"
 import ProductPrice from "../product-price"
 import { addToCart } from "@lib/data/cart"
 import { trackAddToCart } from "@lib/analytics"
+import { dispatchCartAdded } from "@lib/events/cart-added"
 import { HttpTypes } from "@medusajs/types"
 
 type ProductActionsProps = {
@@ -38,6 +39,7 @@ export default function ProductActions({
   const [options, setOptions] = useState<Record<string, string | undefined>>({})
   const [quantity, setQuantity] = useState(1)
   const [isAdding, setIsAdding] = useState(false)
+  const [addError, setAddError] = useState("")
   const countryCode = useParams().countryCode as string
   const router = useRouter()
 
@@ -128,8 +130,9 @@ export default function ProductActions({
 
   // add the selected variant to the cart
   const handleAddToCart = async () => {
-    if (!selectedVariant?.id) return null
+    if (!selectedVariant?.id || !inStock) return
 
+    setAddError("")
     setIsAdding(true)
 
     try {
@@ -139,18 +142,24 @@ export default function ProductActions({
         countryCode,
       })
 
-      trackAddToCart({
-        id: product.id,
-        title: product.title || "",
-        category: product.categories?.[0]?.name,
-        price: selectedVariant?.calculated_price?.calculated_amount ?? 0,
-        quantity,
-        currency: region.currency_code?.toUpperCase() || "ZMW",
-      })
+      dispatchCartAdded(product.title ?? "Product")
+      try {
+        trackAddToCart({
+          id: product.id,
+          title: product.title || "",
+          category: product.categories?.[0]?.name,
+          price: selectedVariant.calculated_price?.calculated_amount ?? 0,
+          quantity,
+          currency: region.currency_code?.toUpperCase() || "ZMW",
+        })
+      } catch (analyticsError) {
+        console.error("Failed to track add-to-cart event", analyticsError)
+      }
 
       router.refresh()
     } catch (error) {
       console.error("Failed to add item to cart", error)
+      setAddError("Could not add this item. Please try again.")
     } finally {
       setIsAdding(false)
     }
@@ -183,6 +192,16 @@ export default function ProductActions({
 
         <ProductPrice product={product} variant={selectedVariant} />
 
+        {!selectedVariant && (product.variants?.length ?? 0) > 1 && (
+          <p
+            className="text-sm text-ui-fg-subtle"
+            id="product-option-prompt"
+            role="status"
+          >
+            Choose one value for each required option before adding this item.
+          </p>
+        )}
+
         <div className="flex items-center gap-3">
           <label
             htmlFor="product-quantity"
@@ -212,16 +231,26 @@ export default function ProductActions({
           onClick={handleAddToCart}
           disabled={!inStock || !selectedVariant || !!disabled || isAdding}
           variant="primary"
-          className="w-full h-10"
+          className="w-full h-11 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
           isLoading={isAdding}
+          aria-describedby={
+            !selectedVariant && (product.variants?.length ?? 0) > 1
+              ? "product-option-prompt"
+              : undefined
+          }
           data-testid="add-product-button"
         >
           {!selectedVariant
-            ? "Select variant"
+            ? "Choose options above"
             : !inStock
             ? "Out of stock"
             : "Add to cart"}
         </Button>
+        {addError && (
+          <p className="text-sm text-ui-fg-error" role="alert">
+            {addError}
+          </p>
+        )}
         <MobileActions
           product={product}
           variant={selectedVariant}

@@ -1,0 +1,23 @@
+Festive hero and navigation divider
+
+- Added existing festive hero assets to the Christmas and New Year phase configuration.
+- Created optimized WebP derivatives for the high-resolution campaign assets to keep
+  their source payloads small in this storefront's unoptimized image setup.
+- Kept image selection in theme configuration; the existing Next.js Image carousel renders the configured asset.
+- Replaced the dense CSS light strip with a slim, evenly spaced SVG divider using seasonal color tokens.
+- Hid decorative lights on smaller screens and retained the theme feature toggle.
+- Validation passed: `npx tsc --noEmit`, `npm run build:next`, and `git diff --check`.
+- Browser check confirmed both configured hero images load, the divider displays at desktop width,
+  and lights are hidden at 390px without horizontal overflow.
+
+Cart and checkout follow-up
+
+- Changed cart quantity controls from a 1–10 selector to a validated whole-number input;
+  Medusa remains responsible for rejecting quantities beyond available inventory.
+- Improved cart item text wrapping and corrected the add-to-cart notice dismissal lifecycle.
+- Consolidated Google Maps loading so checkout consumers request the same Places and Geometry libraries;
+  the location picker can fall back to OpenStreetMap when Google Maps fails.
+- Lenco checkout now requires server-side configuration, verifies payment before order completion,
+  and provides a status-check action for pending confirmations instead of completing unpaid orders.
+- Added server-side Lenco environment placeholders and updated the cart E2E fixture for the numeric input.
+- Live Google Maps and Lenco sandbox behavior remains unverified until valid local credentials are configured.

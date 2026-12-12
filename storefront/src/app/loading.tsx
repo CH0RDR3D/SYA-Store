@@ -13,7 +13,7 @@ export default function Loading() {
           <Spinner size={30} color="#fbbf24" />
         </div>
         <span className="text-xs font-semibold tracking-wide text-[var(--text-secondary)]">
-          Loading
+          Optimizing your experience...
         </span>
       </div>
     </div>

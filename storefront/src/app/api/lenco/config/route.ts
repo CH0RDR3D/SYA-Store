@@ -7,15 +7,27 @@ export async function GET() {
     process.env.LENCO_PUBLIC_KEY ||
     ""
 
+  const serverKey =
+    process.env.LENCO_SECRET_KEY ||
+    process.env.LENCO_API_KEY ||
+    process.env.LENCO_KEY ||
+    ""
+  const environment = (
+    process.env.LENCO_ENV ||
+    process.env.NEXT_PUBLIC_LENCO_ENV ||
+    ""
+  ).trim().toLowerCase()
+  const keySuggestsSandbox = /test|sandbox/i.test(publicKey)
+  const urlSuggestsSandbox = /test|sandbox/i.test(process.env.LENCO_BASE_URL || "")
   const isSandbox =
-    process.env.NEXT_PUBLIC_LENCO_ENV === "sandbox" ||
-    process.env.LENCO_ENV === "sandbox" ||
-    (process.env.LENCO_BASE_URL || "").includes("sandbox") ||
-    publicKey.includes("test") ||
-    publicKey.includes("sandbox")
+    process.env.NODE_ENV !== "production" ||
+    (environment
+      ? !["live", "production", "prod"].includes(environment)
+      : !publicKey || keySuggestsSandbox || urlSuggestsSandbox)
 
   return NextResponse.json({
     publicKey,
     isSandbox,
+    serverVerificationConfigured: Boolean(serverKey),
   })
 }

@@ -14,6 +14,10 @@ type ProductListQueryParams = (HttpTypes.FindParams &
   HttpTypes.StoreProductListParams) & {
   options?: string[]
   option_value_id?: string | string[]
+  min_price?: number | string
+  max_price?: number | string
+  in_stock?: boolean | string
+  discount?: boolean | string
 }
 
 const getMedusaBackendUrl = () =>
@@ -120,6 +124,8 @@ export const listProducts = async ({
   const {
     min_price: _min,
     max_price: _max,
+    in_stock: _inStock,
+    discount: _discount,
     q,
     ...backendQueryParams
   } = (queryParams || {}) as any
@@ -338,6 +344,29 @@ export const listProductsWithSort = async ({
       if (maxPrice !== null && cheapest > maxPrice) return false
       return true
     })
+  }
+
+  if ((queryParams as any)?.in_stock === true || (queryParams as any)?.in_stock === "true") {
+    filtered = filtered.filter((product) =>
+      product.variants?.some(
+        (variant) =>
+          typeof variant.inventory_quantity === "number" &&
+          variant.inventory_quantity > 0
+      )
+    )
+  }
+
+  if ((queryParams as any)?.discount === true || (queryParams as any)?.discount === "true") {
+    filtered = filtered.filter((product) =>
+      product.variants?.some((variant) => {
+        const prices = variant.calculated_price
+        return (
+          typeof prices?.original_amount === "number" &&
+          typeof prices.calculated_amount === "number" &&
+          prices.original_amount > prices.calculated_amount
+        )
+      })
+    )
   }
 
   // ── Sort & paginate ──────────────────────────────────────────────────────────

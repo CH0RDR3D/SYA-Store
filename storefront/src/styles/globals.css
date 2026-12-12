@@ -13,6 +13,18 @@
   --text-primary: #111827;
   --text-secondary: #4b5563;
   --text-muted: #9ca3af;
+  --bg-base: var(--app-bg);
+  --bg-card: var(--surface-card);
+  --bg-surface: #eef2f6;
+  --accent: #f59e0b;
+  --accent-hover: #fbbf24;
+  --brand-accent: #fbbf24;
+  --brand-accent-fg: #111827;
+  --badge-bg: #b42318;
+  --hero-overlay: linear-gradient(90deg, rgba(17, 24, 39, 0.78), transparent);
+  --hero-fg: var(--text-primary);
+  --hero-fg-muted: var(--text-secondary);
+  --hero-border: var(--nav-border);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,6 +36,12 @@
     --surface-border: #2b3953;
     --nav-bg: rgba(11, 18, 32, 0.85);
     --nav-border: rgba(255, 255, 255, 0.08);
+    --bg-base: var(--app-bg);
+    --bg-card: var(--surface-card);
+    --bg-surface: #172033;
+    --hero-fg: var(--text-primary);
+    --hero-fg-muted: var(--text-secondary);
+    --hero-border: var(--nav-border);
     color-scheme: dark;
   }
 }
@@ -39,6 +57,9 @@ html.light {
   --text-primary: #111827;
   --text-secondary: #4b5563;
   --text-muted: #9ca3af;
+  --bg-base: var(--app-bg);
+  --bg-card: var(--surface-card);
+  --bg-surface: #eef2f6;
   color-scheme: light;
 }
 
@@ -53,7 +74,73 @@ html.dark {
   --text-primary: #e5e7eb;
   --text-secondary: #9ca3af;
   --text-muted: #6b7280;
+  --bg-base: var(--app-bg);
+  --bg-card: var(--surface-card);
+  --bg-surface: #172033;
   color-scheme: dark;
+}
+
+@media (max-width: 1023px) {
+  body.has-mobile-bottom-nav {
+    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+.season-cart-feedback {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: calc(100vw - 2rem);
+  pointer-events: auto;
+}
+
+.season-cart-feedback-message {
+  display: block;
+  min-width: 0;
+  border: 1px solid var(--surface-border, #dbe2ea);
+  border-radius: 0.75rem;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 14%);
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.season-cart-feedback-dismiss {
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--surface-border, #dbe2ea);
+  border-radius: 999px;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 14%);
+}
+
+.season-cart-feedback-dismiss:focus-visible {
+  outline: 2px solid var(--accent, #f59e0b);
+  outline-offset: 2px;
+}
+
+.season-cart-feedback-dismiss svg {
+  width: 1rem;
+  height: 1rem;
+  stroke: currentColor;
+  stroke-width: 1.75;
+}
+
+@media (max-width: 1023px) {
+  .season-cart-feedback {
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
 }
 
 @layer utilities {

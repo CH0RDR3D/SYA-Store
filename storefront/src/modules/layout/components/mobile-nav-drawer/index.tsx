@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef, useId } from "react"
 import { createPortal } from "react-dom"
 import { usePathname, useParams, useRouter } from "next/navigation"
 import { HttpTypes } from "@medusajs/types"
@@ -33,6 +33,7 @@ interface MobileNavDrawerProps {
   collections: HttpTypes.StoreCollection[]
   customer: HttpTypes.StoreCustomer | null
   regions: HttpTypes.StoreRegion[] | null
+  placement?: "mobile" | "desktop"
 }
 
 export default function MobileNavDrawer({
@@ -40,6 +41,7 @@ export default function MobileNavDrawer({
   collections = [],
   customer,
   regions,
+  placement = "mobile",
 }: MobileNavDrawerProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
@@ -47,6 +49,9 @@ export default function MobileNavDrawer({
   const [isCollectionsOpen, setIsCollectionsOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
   const [liveUser, setLiveUser] = useState<any>(null)
+  const drawerId = useId()
+  const drawerRef = useRef<HTMLElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
 
   const pathname = usePathname()
   const params = useParams()
@@ -84,30 +89,54 @@ export default function MobileNavDrawer({
     setIsOpen(false)
   }, [pathname])
 
-  // Prevent background scroll when mobile drawer is open
+  // Keep keyboard focus inside the modal drawer while it is open.
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden"
-    } else {
-      document.body.style.overflow = ""
-    }
-    return () => {
-      document.body.style.overflow = ""
-    }
-  }, [isOpen])
+    if (!isOpen) return
 
-  // Handle Escape key to close drawer
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+    const previousOverflow = document.body.style.overflow
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    document.body.style.overflow = "hidden"
+
+    const focusFrame = window.requestAnimationFrame(() =>
+      closeButtonRef.current?.focus()
+    )
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault()
         setIsOpen(false)
+        return
+      }
+
+      if (event.key !== "Tab") return
+
+      const focusable = Array.from(
+        drawerRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ) ?? []
+      ).filter((element) => element.getClientRects().length > 0)
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+
+      if (!first || !last) {
+        event.preventDefault()
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
       }
     }
-    if (isOpen) {
-      window.addEventListener("keydown", handleKeyDown)
-    }
+
+    window.addEventListener("keydown", handleKeyDown)
     return () => {
+      window.cancelAnimationFrame(focusFrame)
       window.removeEventListener("keydown", handleKeyDown)
+      document.body.style.overflow = previousOverflow
+      previousFocus?.focus()
     }
   }, [isOpen])
 
@@ -142,12 +171,14 @@ export default function MobileNavDrawer({
 
       {/* ── Slide-in Drawer Panel ── */}
       <aside
+        ref={drawerRef}
+        id={drawerId}
         className={`fixed top-0 bottom-0 left-0 z-[101] w-[85vw] max-w-[340px] h-[100dvh] max-h-[100dvh] bg-[var(--surface-card)] border-r border-[var(--surface-border)] shadow-2xl flex flex-col justify-between transition-transform duration-300 ease-out transform ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
         role="dialog"
         aria-modal="true"
-        aria-label="Mobile Navigation Menu"
+        aria-label="Shop navigation"
         data-testid="mobile-nav-drawer"
       >
         {/* Drawer Header (Fixed at top) */}
@@ -156,9 +187,10 @@ export default function MobileNavDrawer({
             <Logo />
           </LocalizedClientLink>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={() => setIsOpen(false)}
-            className="flex items-center justify-center w-11 h-11 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 transition"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)]"
             aria-label="Close navigation menu"
             data-testid="close-mobile-menu"
           >
@@ -279,7 +311,7 @@ export default function MobileNavDrawer({
             <LocalizedClientLink
               href="/store"
               onClick={() => setIsOpen(false)}
-              className="flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 transition min-h-[44px]"
+              className="flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition min-h-[44px]"
             >
               <div className="flex items-center gap-3">
                 <ShoppingBag className="w-4 h-4 text-amber-500" />
@@ -297,11 +329,8 @@ export default function MobileNavDrawer({
             >
               <div className="flex items-center gap-3">
                 <Flame className="w-4 h-4 text-amber-500 fill-amber-500" />
-                <span>Today&apos;s Hot Deals</span>
+                <span>Deals</span>
               </div>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500 text-black font-extrabold uppercase animate-pulse">
-                Hot
-              </span>
             </LocalizedClientLink>
 
             <LocalizedClientLink
@@ -433,21 +462,21 @@ export default function MobileNavDrawer({
   )
 
   return (
-    <div className="flex small:hidden items-center">
-      {/* ── Hamburger Trigger Button ── */}
+    <div className={placement === "mobile" ? "flex small:hidden items-center" : "hidden small:flex items-center"}>
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="flex items-center justify-center w-11 h-11 -ml-2 rounded-lg text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 transition"
-        aria-label="Open mobile navigation menu"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)]"
+        aria-label={placement === "desktop" ? "Open all navigation" : "Open navigation menu"}
         aria-expanded={isOpen}
+        aria-controls={drawerId}
         data-testid="mobile-menu-trigger"
       >
-        <Menu className="w-5 h-5 text-amber-500" />
+        <Menu className="h-5 w-5 text-[var(--brand-accent,#fbbf24)]" aria-hidden="true" />
+        {placement === "desktop" && <span>All</span>}
       </button>
 
-      {/* Render via Portal directly to body to bypass header backdrop-filter constraints */}
-      {mounted && createPortal(drawerContent, document.body)}
+      {mounted && isOpen && createPortal(drawerContent, document.body)}
     </div>
   )
 }

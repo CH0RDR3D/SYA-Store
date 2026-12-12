@@ -39,7 +39,7 @@ export function getDailyCuratedProducts(
 }
 
 /**
- * Filter and curate Today's Deals (discounted items or high value deals rotated daily)
+ * Curate products with an active Medusa sale price.
  */
 export function getDailyDealsProducts(
   products: HttpTypes.StoreProduct[],
@@ -47,13 +47,17 @@ export function getDailyDealsProducts(
 ): HttpTypes.StoreProduct[] {
   if (!products || !products.length) return []
 
-  // Prefer discounted items first
   const discounted = products.filter((p) => {
-    const calc = (p as any).variants?.[0]?.calculated_price?.calculated_amount ?? 0
-    const orig = (p as any).variants?.[0]?.calculated_price?.original_amount ?? 0
-    return orig > calc
+    return p.variants?.some((variant) => {
+      const price = variant.calculated_price
+      return (
+        price?.calculated_price?.price_list_type === "sale" &&
+        typeof price.original_amount === "number" &&
+        typeof price.calculated_amount === "number" &&
+        price.original_amount > price.calculated_amount
+      )
+    })
   })
 
-  const candidatePool = discounted.length >= count ? discounted : products
-  return getDailyCuratedProducts(candidatePool, count, "daily-deals")
+  return getDailyCuratedProducts(discounted, count, "daily-deals")
 }

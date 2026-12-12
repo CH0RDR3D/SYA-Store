@@ -2,7 +2,7 @@ import CartDropdown from "../cart-dropdown"
 import { enrichLineItems, retrieveCart } from "@lib/data/cart"
 import { HttpTypes } from "@medusajs/types"
 
-const fetchCart = async () => {
+export const fetchCartWithItems = async () => {
   const cart = await retrieveCart()
 
   if (!cart) {
@@ -17,8 +17,12 @@ const fetchCart = async () => {
   return cart
 }
 
-export default async function CartButton() {
-  const cart = await fetchCart()
+export default async function CartButton({
+  cart,
+}: {
+  cart?: HttpTypes.StoreCart | null
+}) {
+  const resolvedCart = cart === undefined ? await fetchCartWithItems() : cart
 
-  return <CartDropdown cart={cart} />
+  return <CartDropdown cart={resolvedCart} />
 }

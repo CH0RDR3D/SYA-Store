@@ -52,17 +52,20 @@ const MobileActions: React.FC<MobileActionsProps> = ({
   return (
     <>
       <div
-        className={clx("lg:hidden inset-x-0 bottom-0 fixed", {
+        className={clx(
+          "fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-[65] lg:hidden",
+          {
           "pointer-events-none": !show,
-        })}
+          }
+        )}
       >
         <Transition
           as={Fragment}
           show={show}
-          enter="ease-in-out duration-300"
+          enter="ease-in-out duration-300 motion-reduce:duration-0"
           enterFrom="opacity-0"
           enterTo="opacity-100"
-          leave="ease-in duration-300"
+          leave="ease-in duration-300 motion-reduce:duration-0"
           leaveFrom="opacity-100"
           leaveTo="opacity-0"
         >
@@ -88,6 +91,7 @@ const MobileActions: React.FC<MobileActionsProps> = ({
                         selectedPrice.price_type === "sale",
                     })}
                   >
+                    {!variant && (product.variants?.length ?? 0) > 1 && "From "}
                     {selectedPrice.calculated_price}
                   </span>
                 </div>
@@ -95,6 +99,11 @@ const MobileActions: React.FC<MobileActionsProps> = ({
                 <div></div>
               )}
             </div>
+            {!variant && (product.variants?.length ?? 0) > 1 && (
+              <p className="text-center text-xs text-ui-fg-subtle" role="status">
+                Choose all required options to continue.
+              </p>
+            )}
             <div className="grid grid-cols-2 w-full gap-x-4">
               <Button
                 onClick={open}
@@ -116,10 +125,17 @@ const MobileActions: React.FC<MobileActionsProps> = ({
                 disabled={!inStock || !variant}
                 className="w-full"
                 isLoading={isAdding}
+                aria-label={
+                  !variant
+                    ? "Choose options before adding to cart"
+                    : !inStock
+                    ? "Product is out of stock"
+                    : `Add ${product.title} to cart`
+                }
                 data-testid="mobile-cart-button"
               >
                 {!variant
-                  ? "Select variant"
+                  ? "Choose options"
                   : !inStock
                   ? "Out of stock"
                   : "Add to cart"}

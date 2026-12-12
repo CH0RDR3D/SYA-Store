@@ -7,11 +7,13 @@ import FeedbackSurvey from "@modules/common/components/feedback-survey"
 interface FeedbackBannerProps {
   className?: string
   containerClassName?: string
+  variant?: "default" | "compact"
 }
 
 export default function FeedbackBanner({
   className = "",
   containerClassName = "",
+  variant = "default",
 }: FeedbackBannerProps) {
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false)
   const router = useRouter()
@@ -37,32 +39,35 @@ export default function FeedbackBanner({
     }
     setFeedbackModalOpen(true)
   }
+  const compact = variant === "compact"
 
   return (
     <div className={containerClassName}>
       <div
-        className={`relative w-full rounded-2xl overflow-hidden flex items-center justify-between px-6 sm:px-8 py-6 md:py-8 ${className}`}
+        className={`relative flex w-full items-center justify-between overflow-hidden rounded-2xl ${compact ? "gap-4 px-4 py-4 sm:px-6" : "px-6 py-6 sm:px-8 md:py-8"} ${className}`}
         style={{
-          background: "linear-gradient(135deg, #1a1200 0%, #2a1f00 50%, #1a1200 100%)",
-          border: "1px solid rgba(251,191,36,0.2)",
+          background: "var(--surface-card)",
+          border: "1px solid var(--surface-border)",
         }}
       >
-        <div className="relative z-10 max-w-lg">
-          <p className="text-amber-400 text-xs uppercase tracking-widest font-semibold mb-2">
-            We Value Your Opinion
+        <div className={`relative z-10 ${compact ? "min-w-0" : "max-w-lg"}`}>
+          <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-[var(--accent)]">
+            We value your opinion
           </p>
-          <h3 className="text-2xl md:text-3xl font-bold text-white mb-3">
-            Tell Us About Your Experience With SYA
+          <h3 className={`${compact ? "text-base sm:text-lg" : "text-2xl text-[var(--text-primary)] md:text-3xl"} font-bold`}>
+            {compact ? "Help us make your next visit better" : "Tell us about your experience with SYA"}
           </h3>
-          <p className="text-gray-300 text-sm mb-5">
+          {!compact && (
+            <p className="mb-5 mt-3 text-sm text-[var(--text-secondary)]">
             Your feedback helps us improve our products, service, and delivery experience. It only takes a minute to complete.
-          </p>
+            </p>
+          )}
           <button
             type="button"
             onClick={handleFeedbackClick}
-            className="inline-flex items-center gap-2 px-6 py-2.5 bg-amber-400 hover:bg-amber-300 text-black text-sm font-bold rounded-lg transition hover:scale-105 shadow-lg shadow-amber-400/20 cursor-pointer"
+            className={`inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-bold text-black transition hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${compact ? "mt-3 sm:mt-0" : "mt-1"}`}
           >
-            <span>Give Feedback</span>
+            <span>{compact ? "Share feedback" : "Give feedback"}</span>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
                 strokeLinecap="round"
@@ -74,17 +79,12 @@ export default function FeedbackBanner({
           </button>
         </div>
 
-        {/* Decorative subtle gold glow orbs */}
-        <div className="absolute -right-20 top-1/2 -translate-y-1/2 w-72 h-72 bg-amber-400/10 blur-3xl rounded-full pointer-events-none" />
-        <div className="absolute -left-16 bottom-0 w-48 h-48 bg-yellow-500/5 blur-3xl rounded-full pointer-events-none" />
-        <div
-          className="absolute top-0 right-0 w-64 h-64 rounded-full opacity-20 pointer-events-none"
-          style={{ background: "radial-gradient(circle, #fbbf24, transparent)", transform: "translate(40%, -40%)" }}
-        />
-        <div
-          className="absolute bottom-0 right-1/4 w-48 h-48 rounded-full opacity-10 pointer-events-none"
-          style={{ background: "radial-gradient(circle, #fbbf24, transparent)", transform: "translateY(40%)" }}
-        />
+        {!compact && (
+          <div
+            className="pointer-events-none absolute -right-20 top-1/2 h-48 w-48 -translate-y-1/2 rounded-full opacity-10 blur-3xl"
+            style={{ background: "var(--accent)" }}
+          />
+        )}
       </div>
 
       {/* Feedback Modal — full-screen takeover */}

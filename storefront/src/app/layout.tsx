@@ -1,4 +1,5 @@
 import { getBaseURL } from "@lib/util/env"
+import { connection } from "next/server"
 import { Metadata } from "next"
 import "styles/globals.css"
 import AuthProvider from "@modules/common/components/auth-provider"
@@ -6,6 +7,11 @@ import ThemeProvider from "@modules/layout/components/theme-provider"
 import AnalyticsProvider from "@modules/common/components/analytics-provider"
 import CookieConsentBanner from "@modules/common/components/cookie-consent"
 import GoogleOneTap from "@modules/account/components/google-one-tap"
+import CartCelebration from "themes/components/CartCelebration"
+import SeasonMotionSettings from "themes/components/SeasonMotionSettings"
+import { resolveTheme } from "themes"
+import { SeasonProvider } from "themes/season-context"
+import type { ResolvedTheme } from "themes/types"
 
 const BASE_URL = getBaseURL()
 const GTM_ID = "GTM-TN8JTCBP"
@@ -17,7 +23,7 @@ export const metadata: Metadata = {
     template: "%s | SYA Store",
   },
   description:
-    "SYA Store is Lusaka's premier online shopping destination. Shop electronics, fashion, beauty, solar products, home essentials and more. Fast delivery across Zambia.",
+    "SYA Store is Lusaka's premier online shopping destination. Shop electronics, fashion, beauty, solar products, home essentials and more. Delivery or pickup options are shown at checkout.",
   keywords: [
     "SYA Store",
     "online shopping Zambia",
@@ -38,7 +44,7 @@ export const metadata: Metadata = {
     siteName: "SYA Store",
     title: "SYA Store — Lusaka's Premier Online Shopping Destination",
     description:
-      "Shop electronics, fashion, beauty, solar products, home essentials and more. Fast delivery across Zambia.",
+      "Shop electronics, fashion, beauty, solar products, home essentials and more. Delivery or pickup options are shown at checkout.",
     images: [
       {
         url: "/og-image.png",
@@ -52,7 +58,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "SYA Store — Lusaka's Premier Online Shopping Destination",
     description:
-      "Shop electronics, fashion, beauty, solar products and more. Fast delivery across Zambia.",
+      "Shop electronics, fashion, beauty, solar products and more. Delivery or pickup options are shown at checkout.",
     images: ["/og-image.png"],
     creator: "@syastore",
   },
@@ -69,6 +75,38 @@ export const metadata: Metadata = {
   },
 }
 
+type ThemeStyle = React.CSSProperties & Record<`--${string}`, string>
+
+function getThemeStyle(theme: ResolvedTheme): ThemeStyle {
+  return {
+    "--theme-accent": theme.tokens.accent,
+    "--theme-accent-hover": theme.tokens.accentHover,
+    "--theme-app-bg": theme.tokens.appBg,
+    "--theme-app-bg-dark": theme.tokens.appBgDark,
+    "--theme-app-fg": theme.tokens.appFg,
+    "--theme-app-fg-dark": theme.tokens.appFgDark,
+    "--theme-surface": theme.tokens.surface,
+    "--theme-surface-dark": theme.tokens.surfaceDark,
+    "--theme-surface-card": theme.tokens.surfaceCard,
+    "--theme-surface-card-dark": theme.tokens.surfaceCardDark,
+    "--theme-surface-border": theme.tokens.surfaceBorder,
+    "--theme-surface-border-dark": theme.tokens.surfaceBorderDark,
+    "--theme-nav-bg": theme.tokens.navBg,
+    "--theme-nav-bg-dark": theme.tokens.navBgDark,
+    "--theme-nav-border": theme.tokens.navBorder,
+    "--theme-nav-border-dark": theme.tokens.navBorderDark,
+    "--theme-badge-bg": theme.tokens.badgeBg,
+    "--theme-hero-overlay": theme.tokens.heroOverlay,
+    "--theme-hero-text": theme.tokens.heroText,
+    "--theme-hero-text-muted": theme.tokens.heroTextMuted,
+    "--theme-hero-border": theme.tokens.heroBorder,
+    "--theme-green": theme.tokens.green,
+    "--theme-green-deep": theme.tokens.greenDeep,
+    "--theme-gold": theme.tokens.gold,
+    "--theme-red": theme.tokens.red,
+  }
+}
+
 const themeInitScript = `(() => {
   try {
     const key = "shadystore-theme";
@@ -82,10 +120,28 @@ const themeInitScript = `(() => {
   } catch {}
 })();`
 
-export default function RootLayout(props: { children: React.ReactNode }) {
+export default async function RootLayout(props: { children: React.ReactNode }) {
+  await connection()
+  const resolution = resolveTheme({
+    killSwitch: process.env.SEASON_OVERRIDE === "none",
+    previewDate: process.env.SEASON_PREVIEW_DATE,
+  })
+  if (resolution.error) {
+    console.error(`[theme] ${resolution.error}`)
+  }
+  const theme = resolution.theme
+
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-theme={theme.active ? theme.id : undefined}
+      style={theme.active ? getThemeStyle(theme) : undefined}
+      suppressHydrationWarning
+    >
       <head>
+        {theme.active && (
+          <link rel="stylesheet" href={`/themes/${theme.id}.css`} />
+        )}
         <script
           dangerouslySetInnerHTML={{
             __html: `window.dataLayer=window.dataLayer||[];
@@ -112,7 +168,11 @@ gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user
         <AuthProvider>
           <ThemeProvider>
             <AnalyticsProvider>
-              <main className="relative">{props.children}</main>
+              <SeasonProvider value={theme}>
+                <main className="relative">{props.children}</main>
+                <CartCelebration />
+                <SeasonMotionSettings />
+              </SeasonProvider>
               <GoogleOneTap />
               <CookieConsentBanner />
             </AnalyticsProvider>

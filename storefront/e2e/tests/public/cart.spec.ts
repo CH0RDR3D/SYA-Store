@@ -6,6 +6,27 @@ import { test, expect } from "../../index"
 import { compareFloats, getFloatValue } from "../../utils"
 
 test.describe("Cart tests", async () => {
+  test("Cart quantity input accepts values above ten", async ({
+    cartPage,
+    productPage,
+    storePage,
+  }) => {
+    await storePage.goto()
+    const product = await storePage.getProduct("Sweatshirt")
+    await product.locator.click()
+    await productPage.container.waitFor({ state: "visible" })
+    await productPage.selectOption("S")
+    await productPage.addProductButton.click()
+    await cartPage.cartDropdown.goToCartButton.click()
+    await cartPage.cartDropdown.close()
+    await cartPage.container.waitFor({ state: "visible" })
+
+    const productInCart = await cartPage.getProduct("Sweatshirt", "S")
+    await productInCart.quantitySelect.fill("11")
+    await expect(productInCart.quantitySelect).toHaveValue("11")
+    await productInCart.quantitySelect.fill("1")
+  })
+
   test("Ensure adding multiple items from a product page adjusts the cart accordingly", async ({
     page,
     cartPage,

@@ -3,6 +3,7 @@ import { listCategories } from "@lib/data/categories"
 import { listCollections } from "@lib/data/collections"
 import { getProductFacets } from "@lib/data/products"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import CategoryFilters from "./CategoryFilters"
 
 interface ProductSidebarProps {
   countryCode: string
@@ -12,6 +13,7 @@ interface ProductSidebarProps {
   activeCategoryHandle?: string
   activeCollectionHandle?: string
   basePath?: string
+  showAdvancedFilters?: boolean
 }
 
 export default async function ProductSidebar({
@@ -22,6 +24,7 @@ export default async function ProductSidebar({
   activeCategoryHandle,
   activeCollectionHandle,
   basePath = "/store",
+  showAdvancedFilters = false,
 }: ProductSidebarProps) {
   // Fetch categories, collections and tags in parallel on the server
   const [categories, collectionsResult, facets] = await Promise.all([
@@ -65,14 +68,14 @@ export default async function ProductSidebar({
       .join(" ")
 
   return (
-    <aside className="w-full small:w-[260px] flex-shrink-0 flex flex-col gap-6 small:gap-8 small:sticky small:top-20 pb-8 select-none">
+    <aside className="flex w-full flex-shrink-0 flex-col gap-4 pb-4 select-none lg:sticky lg:top-28 lg:gap-6 lg:pb-8">
       {/* Categories Section */}
       <div className="bg-[var(--bg-card)] border border-black/10 dark:border-white/10 rounded-2xl p-5 md:p-6 shadow-sm">
         <h3 className="text-xs font-bold uppercase tracking-widest text-[var(--text-muted)] mb-4">
           Categories
         </h3>
         {/* On mobile, display as a horizontal scroll, on desktop as vertical list */}
-        <div className="flex small:flex-col gap-2 overflow-x-auto no-scrollbar -mx-2 px-2 small:mx-0 small:px-0">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-2 px-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
           <LocalizedClientLink
             href={basePath}
             className={`
@@ -110,7 +113,7 @@ export default async function ProductSidebar({
 
                 {/* Subcategories (visible on desktop or if parent is active) */}
                 {category.category_children && category.category_children.length > 0 && (
-                  <div className="hidden small:flex flex-col ml-3 pl-2 border-l border-black/5 dark:border-white/5 gap-1.5 mt-1">
+                  <div className="hidden flex-col ml-3 mt-1 gap-1.5 border-l border-black/5 pl-2 dark:border-white/5 lg:flex">
                     {category.category_children.map((child) => {
                       const isChildActive = currentCategoryId === child.id
                       return (
@@ -138,13 +141,15 @@ export default async function ProductSidebar({
         </div>
       </div>
 
+      {showAdvancedFilters && <CategoryFilters collections={collections} />}
+
       {/* Collections Section */}
-      {collections.length > 0 && (
+      {!showAdvancedFilters && collections.length > 0 && (
         <div className="bg-[var(--bg-card)] border border-black/10 dark:border-white/10 rounded-2xl p-5 md:p-6 shadow-sm">
           <h3 className="text-xs font-bold uppercase tracking-widest text-[var(--text-muted)] mb-4">
             Collections
           </h3>
-          <div className="flex small:flex-col gap-2 overflow-x-auto no-scrollbar -mx-2 px-2 small:mx-0 small:px-0">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-2 px-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
             {collections.map((collection) => {
               const isActive = currentCollectionId === collection.id
               return (
@@ -174,7 +179,7 @@ export default async function ProductSidebar({
           <h3 className="text-xs font-bold uppercase tracking-widest text-[var(--text-muted)] mb-4">
             Tags
           </h3>
-          <div className="flex flex-wrap gap-2 max-h-[200px] overflow-y-auto pr-1 no-scrollbar small:max-h-none">
+          <div className="flex max-h-[200px] flex-wrap gap-2 overflow-y-auto pr-1 no-scrollbar lg:max-h-none">
             {tags.map((tag) => {
               const isActive = activeTagValue === tag
               return (

@@ -3,7 +3,7 @@ import SkeletonProductPreview from "@modules/skeletons/components/skeleton-produ
 
 const SkeletonProductGrid = () => {
   return (
-    <ul className="grid grid-cols-2 small:grid-cols-3 medium:grid-cols-4 gap-x-6 gap-y-8 flex-1" data-testid="products-list-loader">
+    <ul className="grid flex-1 grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5" data-testid="products-list-loader" aria-label="Loading products">
       {repeat(8).map((index) => (
         <li key={index}>
           <SkeletonProductPreview />

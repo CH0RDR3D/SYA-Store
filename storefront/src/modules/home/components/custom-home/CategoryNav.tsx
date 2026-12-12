@@ -3,6 +3,7 @@
 import React from "react"
 import Link from "next/link"
 import { HttpTypes } from "@medusajs/types"
+import { useSeason } from "themes/season-context"
 
 interface CategoryNavProps {
   categories: HttpTypes.StoreProductCategory[]
@@ -10,8 +11,9 @@ interface CategoryNavProps {
 }
 
 export default function CategoryNav({ categories, onMenuClick }: CategoryNavProps) {
+  const season = useSeason()
   return (
-    <nav className="sticky top-0 z-40 w-full bg-[#0f0f0f] border-b border-white/10 text-white overflow-x-auto">
+    <nav className="sticky top-0 z-40 w-full bg-[var(--catnav-bg,#0f0f0f)] border-b border-white/10 text-white overflow-x-auto">
       <div className="flex items-center max-w-7xl mx-auto px-4 h-12 gap-1 whitespace-nowrap">
         {/* Hamburger menu button — opens the collapsible sidebar */}
         <button
@@ -47,7 +49,7 @@ export default function CategoryNav({ categories, onMenuClick }: CategoryNavProp
           href="/store"
           className="flex-shrink-0 px-4 py-1.5 text-sm font-semibold text-amber-400 border border-amber-400/30 hover:bg-amber-400/10 rounded-md transition"
         >
-          🔥 Deals
+          {season.phase?.navDealsLabel ?? "Deals"}
         </Link>
       </div>
     </nav>

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useCallback } from "react"
 import { MapPin, CheckCircle2, Navigation, Loader2, Sparkles } from "lucide-react"
 import { clx } from "@medusajs/ui"
+import { loadGoogleMapsApi } from "@lib/util/google-maps"
 
 export interface ValidatedAddress {
   address_1: string
@@ -28,42 +29,6 @@ interface GoogleAddressAutocompleteProps {
   onAddressSelect: (address: ValidatedAddress) => void
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void
   "data-testid"?: string
-}
-
-const GOOGLE_MAPS_SCRIPT_ID = "checkout-google-maps-script"
-
-const loadGoogleMapsPlaces = (apiKey: string): Promise<void> => {
-  if (typeof window === "undefined") {
-    return Promise.reject(new Error("Google Maps can only be loaded in browser"))
-  }
-
-  if (window.google?.maps?.places) {
-    return Promise.resolve()
-  }
-
-  return new Promise((resolve, reject) => {
-    const existing = document.getElementById(GOOGLE_MAPS_SCRIPT_ID) as HTMLScriptElement | null
-    if (existing) {
-      if (window.google?.maps?.places) {
-        resolve()
-      } else {
-        existing.addEventListener("load", () => resolve(), { once: true })
-        existing.addEventListener("error", () => reject(new Error("Failed to load Google Maps")), {
-          once: true,
-        })
-      }
-      return
-    }
-
-    const script = document.createElement("script")
-    script.id = GOOGLE_MAPS_SCRIPT_ID
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places`
-    script.async = true
-    script.defer = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error("Failed to load Google Maps script"))
-    document.head.appendChild(script)
-  })
 }
 
 export default function GoogleAddressAutocomplete({
@@ -157,7 +122,7 @@ export default function GoogleAddressAutocomplete({
 
     let isMounted = true
 
-    loadGoogleMapsPlaces(apiKey)
+    loadGoogleMapsApi(apiKey)
       .then(() => {
         if (!isMounted || !inputRef.current || !window.google?.maps?.places) return
         setMapsLoaded(true)

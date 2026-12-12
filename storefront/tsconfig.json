@@ -33,6 +33,7 @@
     ".nyc_output",
     "coverage",
     "jest-coverage",
+    "festive-theme",
     "**/*.spec.ts",
     "**/*.test.ts",
     "src/__tests__"

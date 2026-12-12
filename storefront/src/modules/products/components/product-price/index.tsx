@@ -19,17 +19,31 @@ export default function ProductPrice({
   if (requiresExplicitVariant && !variant) {
     return (
       <div className="flex flex-col text-ui-fg-base">
-        <span className="text-base-regular text-ui-fg-subtle" data-testid="product-price-prompt">
-          Select a variant to view price
+        {cheapestPrice ? (
+          <span className="text-xl-semi" data-testid="product-price-prompt">
+            From {cheapestPrice.calculated_price}
+          </span>
+        ) : (
+          <span className="text-base-regular text-ui-fg-subtle" data-testid="product-price-prompt">
+            Price currently unavailable
+          </span>
+        )}
+        <span className="mt-1 text-sm text-ui-fg-subtle">
+          Choose your options to see the exact price.
         </span>
       </div>
     )
   }
 
   const selectedPrice = variant ? variantPrice : cheapestPrice
+  const showFrom = !variant && (product.variants?.length ?? 0) > 1
 
   if (!selectedPrice) {
-    return <div className="block w-32 h-9 bg-gray-100 animate-pulse" />
+    return (
+      <span className="text-sm text-ui-fg-subtle" data-testid="product-price-unavailable">
+        Price currently unavailable
+      </span>
+    )
   }
 
   return (
@@ -39,7 +53,7 @@ export default function ProductPrice({
           "text-ui-fg-interactive": selectedPrice.price_type === "sale",
         })}
       >
-        {!variant && "From "}
+        {showFrom && "From "}
         <span
           data-testid="product-price"
           data-value={selectedPrice.calculated_price_number}

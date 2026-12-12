@@ -348,7 +348,7 @@ export default function CollectionsPreview({
             (typeof collection.metadata?.description === "string"
               ? collection.metadata.description
               : null) ||
-            `Discover handpicked pieces in our ${collection.title} collection, ready for same-day delivery across Lusaka.`,
+            `Explore products in our ${collection.title} collection.`,
           badgeText: idx === 0 ? "Featured Drop" : idx === 1 ? "Trending Hub" : "Curated Collection",
           accentColor: colorAccents[idx % colorAccents.length],
           products: colProducts.slice(0, 12),
@@ -503,7 +503,7 @@ export default function CollectionsPreview({
               Featured Collections
             </h2>
             <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
-              Check out our <span className="font-bold">Featured collections</span> • <span className="font-bold">SAME-DAY!</span> delivery across Lusaka.
+              Explore curated products for home and everyday routines.
             </p>
           </div>
 

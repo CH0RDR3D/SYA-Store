@@ -15,7 +15,7 @@ const MedusaCTA = () => {
       <Text className="txt-compact-small-plus">
         Powered by{" "}
         <span className="font-semibold text-ui-fg-base transition-colors group-hover:text-ui-fg-interactive">
-          ChordRED Innovations
+          ChordRED
         </span>
       </Text>
     </a>

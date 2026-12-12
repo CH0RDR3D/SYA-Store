@@ -39,7 +39,7 @@ export class CartPage extends BasePage {
       "product-delete-button"
     )
     this.productQuantitySelect = this.container.getByTestId(
-      "product-quantity-select"
+      "product-select-button"
     )
     this.checkoutButton = this.container.getByTestId("checkout-button")
     this.discountButton = this.container.getByTestId("add-discount-button")

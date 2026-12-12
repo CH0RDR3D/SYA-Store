@@ -11,6 +11,10 @@ type PaginatedProductsParams = {
   category_id?: string[]
   id?: string[]
   order?: string
+  min_price?: number
+  max_price?: number
+  in_stock?: boolean
+  discount?: boolean
 }
 
 export default async function PaginatedProducts({
@@ -21,9 +25,14 @@ export default async function PaginatedProducts({
   category,
   tag,
   query,
+  minPrice,
+  maxPrice,
+  inStock,
+  discount,
   productsIds,
   countryCode,
   shuffle = true,
+  loadMore = false,
 }: {
   sortBy?: SortOptions
   page: number
@@ -32,9 +41,14 @@ export default async function PaginatedProducts({
   category?: string
   tag?: string
   query?: string
+  minPrice?: number
+  maxPrice?: number
+  inStock?: boolean
+  discount?: boolean
   productsIds?: string[]
   countryCode: string
   shuffle?: boolean
+  loadMore?: boolean
 }) {
   const queryParams: PaginatedProductsParams = {
     limit: 100,
@@ -43,6 +57,11 @@ export default async function PaginatedProducts({
   if (collectionId) {
     queryParams["collection_id"] = [collectionId]
   }
+
+  if (minPrice !== undefined) queryParams["min_price"] = minPrice
+  if (maxPrice !== undefined) queryParams["max_price"] = maxPrice
+  if (inStock) queryParams["in_stock"] = true
+  if (discount) queryParams["discount"] = true
 
   if (categoryId) {
     queryParams["category_id"] = [categoryId]
@@ -84,7 +103,7 @@ export default async function PaginatedProducts({
           region={region}
           page={page}
           totalPages={totalPages}
-          storageKey={[collectionId || "all", categoryId || "all", tag || "all", category || "all", sortBy || "created_at"].join(":")}
+          storageKey={[collectionId || "all", categoryId || "all", tag || "all", category || "all", minPrice ?? "min", maxPrice ?? "max", inStock ?? "stock", discount ?? "discount", sortBy || "created_at"].join(":")}
         />
       ) : (
         <ProductGridWithoutShuffle
@@ -92,6 +111,7 @@ export default async function PaginatedProducts({
           region={region}
           page={page}
           totalPages={totalPages}
+          loadMore={loadMore}
         />
       )}
     </>

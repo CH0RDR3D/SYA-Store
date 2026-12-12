@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Button, Text } from "@medusajs/ui"
 import { LUSAKA_DEFAULT_ORIGIN } from "@lib/util/delivery-estimate"
+import { loadGoogleMapsApi } from "@lib/util/google-maps"
 
 type Location = {
   lat: number
@@ -40,14 +41,11 @@ type LocationMapProps = {
 
 declare global {
   interface Window {
-    google?: any
     L: any
-    __googleMapsCheckoutScriptLoaded?: boolean
     gm_authFailure?: () => void
   }
 }
 
-const GOOGLE_MAPS_SCRIPT_ID = "checkout-google-maps-script"
 const LEAFLET_SCRIPT_ID = "checkout-leaflet-script"
 const LEAFLET_STYLE_ID = "checkout-leaflet-style"
 
@@ -86,36 +84,6 @@ const loadLeaflet = (): Promise<any> => {
   })
 }
 
-const loadGoogleMaps = (apiKey: string): Promise<void> => {
-  if (typeof window === "undefined") {
-    return Promise.reject(new Error("Google Maps can only be loaded in browser"))
-  }
-
-  if (window.google?.maps) {
-    return Promise.resolve()
-  }
-
-  return new Promise((resolve, reject) => {
-    const existing = document.getElementById(GOOGLE_MAPS_SCRIPT_ID) as HTMLScriptElement | null
-    if (existing) {
-      existing.addEventListener("load", () => resolve(), { once: true })
-      existing.addEventListener("error", () => reject(new Error("Failed to load Google Maps script")), {
-        once: true,
-      })
-      return
-    }
-
-    const script = document.createElement("script")
-    script.id = GOOGLE_MAPS_SCRIPT_ID
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=geometry`
-    script.async = true
-    script.defer = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error("Failed to load Google Maps script"))
-    document.head.appendChild(script)
-  })
-}
-
 const LocationMap = ({
   apiKey,
   location,
@@ -137,6 +105,7 @@ const LocationMap = ({
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [useLeafletFallback, setUseLeafletFallback] = useState(!apiKey)
   const [, setDeviceLocation] = useState<Location | null>(null)
   const deviceLocationRef = useRef<Location | null>(null)
   const locationRef = useRef<Location | null>(location)
@@ -182,6 +151,10 @@ const LocationMap = ({
   useEffect(() => {
     onErrorRef.current?.(error)
   }, [error])
+
+  useEffect(() => {
+    setUseLeafletFallback(!apiKey)
+  }, [apiKey])
 
   // Reverse geocode with deduplication
   const reverseGeocode = useCallback(
@@ -313,7 +286,7 @@ const LocationMap = ({
 
       const wh = cachedWarehouseRef.current
 
-      if (!apiKey && fallbackMapRef.current && fallbackDeliveryMarkerRef.current) {
+      if (useLeafletFallback && fallbackMapRef.current && fallbackDeliveryMarkerRef.current) {
         fallbackDeliveryMarkerRef.current.setLatLng([coords.lat, coords.lng])
         fallbackMapRef.current.setView([coords.lat, coords.lng], 14)
       }
@@ -343,10 +316,10 @@ const LocationMap = ({
     } finally {
       setLoading(false)
     }
-  }, [getDeviceLocation, reverseGeocode])
+  }, [getDeviceLocation, reverseGeocode, useLeafletFallback])
 
   useEffect(() => {
-    if (apiKey || !fallbackMapElementRef.current) {
+    if (!useLeafletFallback || !fallbackMapElementRef.current) {
       return
     }
 
@@ -424,35 +397,44 @@ const LocationMap = ({
       fallbackMapRef.current = null
       fallbackDeliveryMarkerRef.current = null
     }
-  }, [apiKey, fixedLocations, reverseGeocode])
+  }, [fixedLocations, reverseGeocode, useLeafletFallback])
 
   // Initialize Google Map - runs strictly once per apiKey/container lifecycle
   useEffect(() => {
-    if (!apiKey) {
-      setError(null)
+    if (!apiKey || useLeafletFallback) {
       return
     }
 
     let disposed = false
-
-    window.gm_authFailure = () => {
+    const handleGoogleAuthFailure = () => {
       if (!disposed) {
-        setError(
-          "Google Maps API key unverified or rate limit exceeded. Dynamic delivery fare computed using road distance fallback."
-        )
+        setError("Google Maps could not authenticate. The OpenStreetMap fallback is active.")
+        setUseLeafletFallback(true)
       }
     }
+
+    window.gm_authFailure = handleGoogleAuthFailure
 
     const initializeMap = async () => {
       try {
         setLoading(true)
 
-        const [deviceResult] = await Promise.allSettled([
+        const [deviceResult, mapsResult] = await Promise.allSettled([
           getDeviceLocation(),
-          loadGoogleMaps(apiKey),
+          loadGoogleMapsApi(apiKey),
         ])
 
-        if (disposed || !mapElementRef.current || !window.google?.maps) {
+        if (disposed) {
+          return
+        }
+
+        if (mapsResult.status === "rejected" || !window.google?.maps) {
+          setError("Google Maps is unavailable. The OpenStreetMap fallback is active.")
+          setUseLeafletFallback(true)
+          return
+        }
+
+        if (!mapElementRef.current) {
           return
         }
 
@@ -597,7 +579,8 @@ const LocationMap = ({
         reverseGeocode(initialCenter, initialDeviceLoc, true)
       } catch (err: any) {
         if (!disposed) {
-          setError("Google Maps preview unavailable. Our fallback distance engine is active.")
+          setError("Google Maps preview unavailable. The OpenStreetMap fallback is active.")
+          setUseLeafletFallback(true)
         }
       } finally {
         if (!disposed) {
@@ -610,11 +593,19 @@ const LocationMap = ({
 
     return () => {
       disposed = true
+      if (window.gm_authFailure === handleGoogleAuthFailure) {
+        window.gm_authFailure = undefined
+      }
       if (dragDebounceTimerRef.current) {
         clearTimeout(dragDebounceTimerRef.current)
       }
+      mapRef.current = null
+      userMarkerRef.current = null
+      warehouseMarkerRef.current = null
+      routeLineRef.current = null
+      geocoderRef.current = null
     }
-  }, [apiKey, fallbackCenter, getDeviceLocation, reverseGeocode])
+  }, [apiKey, fallbackCenter, getDeviceLocation, reverseGeocode, useLeafletFallback])
 
   // Sync external location changes safely without recreating map
   useEffect(() => {
@@ -664,7 +655,7 @@ const LocationMap = ({
         </Button>
       </div>
 
-      {apiKey ? (
+      {apiKey && !useLeafletFallback ? (
         <div
           ref={mapElementRef}
           className="h-[280px] w-full overflow-hidden rounded-xl border border-[var(--surface-border)] shadow-inner small:h-[340px]"
