@@ -6,11 +6,11 @@ import Link from "next/link"
 import type { StaticImageData } from "next/image"
 import { useSeason } from "themes/season-context"
 import type { HeroSlide } from "themes/types"
-import hero1 from "../../../../assets/images/hero/festivehero (1).jpg"
-import hero2 from "../../../../assets/images/hero/festivehero (2).jpg"
-import hero3 from "../../../../assets/images/hero/festivehero (3).jpg"
-import hero4 from "../../../../assets/images/hero/festivehero (4).jpg"
-import hero5 from "../../../../assets/images/hero/festivehero (5).jpg"
+import hero1 from "../../../../assets/images/hero/festivehero (1).webp"
+import hero2 from "../../../../assets/images/hero/festivehero (2).webp"
+import hero3 from "../../../../assets/images/hero/festivehero (3).webp"
+import hero4 from "../../../../assets/images/hero/festivehero (4).webp"
+import hero5 from "../../../../assets/images/hero/festivehero (5).webp"
 
 type Slide = Omit<HeroSlide, "image"> & { image?: string | StaticImageData }
 
