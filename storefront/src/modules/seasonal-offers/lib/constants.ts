@@ -1,0 +1,10 @@
+export const TOP_N = 12 // products in "Top seasonal picks"
+export const CANDIDATE_N = 24 // pool the browser may re-rank from (personal boost)
+export const CAP_TOP = 3 // max per top-level category in the top picks (pinned items bypass)
+export const CAP_CANDIDATES = 6
+export const ROOM_POOL = 6 // server sends 6 per room; browser shows 4 after removing duplicates
+export const ROOM_SHOW = 4
+export const MIN_ROOM_ITEMS = 2 // rooms with fewer items are hidden
+export const JITTER = 4 // +/- points of daily variation (stable top 12, light rotation)
+export const AFFINITY_BOOST_MAX = 5 // max points from this device's viewing history
+export const MIN_ORDERS_FOR_POPULARITY = 10 // below this, popularity weight is redistributed

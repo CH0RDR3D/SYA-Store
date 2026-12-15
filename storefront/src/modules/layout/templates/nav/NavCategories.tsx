@@ -18,7 +18,7 @@ export default function NavCategories({
     <>
       {theme.active && theme.phase?.navDealsLabel && (
         <LocalizedClientLink
-          href="/"
+          href="/seasonal-offers"
           className="shrink-0 rounded-lg px-3 py-2 text-sm font-semibold text-[var(--accent,#f59e0b)] transition-colors hover:bg-[var(--accent,#f59e0b)]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)]"
         >
           {theme.phase.navDealsLabel}

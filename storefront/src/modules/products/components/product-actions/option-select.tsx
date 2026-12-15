@@ -8,6 +8,7 @@ type OptionSelectProps = {
   updateOption: (title: string, value: string) => void
   title: string
   disabled: boolean
+  disabledValues?: string[]
   "data-testid"?: string
 }
 
@@ -18,8 +19,10 @@ const OptionSelect: React.FC<OptionSelectProps> = ({
   title,
   "data-testid": dataTestId,
   disabled,
+  disabledValues = [],
 }) => {
   const filteredOptions = option.values?.map((v) => v.value)
+  const unavailableValues = new Set(disabledValues)
 
   return (
     <div className="flex flex-col gap-y-3">
@@ -39,10 +42,13 @@ const OptionSelect: React.FC<OptionSelectProps> = ({
                 {
                   "border-ui-border-interactive": v === current,
                   "hover:shadow-elevation-card-rest transition-shadow ease-in-out duration-150":
-                    v !== current,
+                    v !== current && !unavailableValues.has(v ?? ""),
+                  "cursor-not-allowed opacity-50": unavailableValues.has(
+                    v ?? ""
+                  ),
                 }
               )}
-              disabled={disabled}
+              disabled={disabled || unavailableValues.has(v ?? "")}
               data-testid="option-button"
             >
               {v}

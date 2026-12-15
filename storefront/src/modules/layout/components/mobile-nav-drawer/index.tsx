@@ -10,6 +10,7 @@ import ThemeToggle from "../theme-toggle"
 import CountrySelect from "../country-select"
 import { useToggleState } from "@medusajs/ui"
 import Logo from "../logo"
+import { useSeason } from "themes/season-context"
 import {
   Menu,
   X,
@@ -61,6 +62,7 @@ export default function MobileNavDrawer({
     process.env.NEXT_PUBLIC_DEFAULT_REGION ||
     "zm"
 
+  const season = useSeason()
   const { session, signOut } = useMedusaAuth()
   const countrySelectToggle = useToggleState()
 
@@ -332,6 +334,17 @@ export default function MobileNavDrawer({
                 <span>Deals</span>
               </div>
             </LocalizedClientLink>
+
+            {season.active && season.phase?.navDealsLabel && (
+              <LocalizedClientLink
+                href="/seasonal-offers"
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-[var(--text-primary)] hover:bg-amber-500/10 transition min-h-[44px]"
+              >
+                <Sparkles className="w-4 h-4 text-amber-500" />
+                <span>{season.phase.navDealsLabel}</span>
+              </LocalizedClientLink>
+            )}
 
             <LocalizedClientLink
               href="/editors-pick"

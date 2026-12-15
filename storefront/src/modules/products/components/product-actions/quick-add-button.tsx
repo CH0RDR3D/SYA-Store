@@ -4,8 +4,9 @@ import { Fragment, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { Dialog, Transition } from "@headlessui/react"
 import { isEqual } from "lodash"
-import { ArrowRight, Plus, ShoppingCart, X } from "lucide-react"
+import { ArrowRight, ShoppingCart, X } from "lucide-react"
 import type { HttpTypes } from "@medusajs/types"
+import { sdk } from "@lib/config"
 import { addToCart } from "@lib/data/cart"
 import { dispatchCartAdded } from "@lib/events/cart-added"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
@@ -24,6 +25,9 @@ export type QuickAddProduct = Pick<
   variants?: QuickAddVariant[] | null
 }
 
+const actionButtonClassName =
+  "season-quick-add inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-accent,#fbbf24)] px-3 text-xs font-bold text-[var(--brand-accent-fg,#111827)] transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 motion-reduce:transition-none"
+
 export default function QuickAddButton({
   product,
 }: {
@@ -35,10 +39,17 @@ export default function QuickAddButton({
   const [selectedOptions, setSelectedOptions] = useState<
     Record<string, string | undefined>
   >({})
+  const [pickerProduct, setPickerProduct] = useState<QuickAddProduct | null>(
+    null
+  )
   const [isPickerOpen, setIsPickerOpen] = useState(false)
+  const [isLoadingOptions, setIsLoadingOptions] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
   const [error, setError] = useState("")
+  const [loadError, setLoadError] = useState("")
   const variants = product.variants ?? []
+  const pickerVariants = pickerProduct?.variants ?? []
+  const pickerOptions = pickerProduct?.options ?? []
   const countryCode =
     typeof params?.countryCode === "string" ? params.countryCode : undefined
 
@@ -54,7 +65,7 @@ export default function QuickAddButton({
     return (
       <LocalizedClientLink
         href={`/products/${product.handle}`}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--surface-border)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent,#f59e0b)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)]"
+        className={actionButtonClassName}
       >
         View product
         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -71,20 +82,101 @@ export default function QuickAddButton({
       }
       return result
     }, {})
+  const isVariantInStock = (variant: QuickAddVariant) =>
+    !variant.manage_inventory ||
+    variant.allow_backorder ||
+    (typeof variant.inventory_quantity === "number" &&
+      variant.inventory_quantity > 0)
   const hasMultipleVariants = variants.length > 1
-  const variant =
-    variants.length === 1
-      ? variants[0]
-      : variants.find((candidate) =>
-          isEqual(variantOptions(candidate), selectedOptions)
-        )
+  const variant = hasMultipleVariants
+    ? pickerVariants.find((candidate) =>
+        isEqual(variantOptions(candidate), selectedOptions)
+      )
+    : variants[0]
+  const inStock = variant ? isVariantInStock(variant) : false
 
-  const inStock = variant
-    ? !variant.manage_inventory ||
-      variant.allow_backorder ||
-      (typeof variant.inventory_quantity === "number" &&
-        variant.inventory_quantity > 0)
-    : false
+  const loadProductOptions = async () => {
+    setLoadError("")
+    setError("")
+    setIsLoadingOptions(true)
+    setPickerProduct(null)
+
+    try {
+      const { products } = await sdk.client.fetch<{
+        products: HttpTypes.StoreProduct[]
+      }>("/store/products", {
+        method: "GET",
+        query: {
+          handle: product.handle,
+          limit: 1,
+          fields:
+            "*,*variants.calculated_price,+variants.inventory_quantity,*variants.options,*options,*options.values",
+        },
+        cache: "no-store",
+      })
+      const latestProduct = products[0]
+
+      if (!latestProduct) {
+        throw new Error(
+          `No Medusa product found for handle "${product.handle}".`
+        )
+      }
+
+      if (!latestProduct.options?.length || !latestProduct.variants?.length) {
+        throw new Error(
+          `Medusa returned no selectable options for "${product.handle}".`
+        )
+      }
+
+      setPickerProduct({
+        title: latestProduct.title ?? product.title,
+        handle: latestProduct.handle ?? product.handle,
+        options: latestProduct.options,
+        variants: latestProduct.variants,
+      })
+    } catch (caughtError) {
+      console.error("Failed to load product options from Medusa", caughtError)
+      setLoadError("Could not load product options. Please try again.")
+    } finally {
+      setIsLoadingOptions(false)
+    }
+  }
+
+  const openPicker = () => {
+    setSelectedOptions({})
+    setIsPickerOpen(true)
+    void loadProductOptions()
+  }
+
+  const getUnavailableOptionValues = (option: HttpTypes.StoreProductOption) => {
+    const optionTitle = option.title ?? ""
+    const optionIndex = pickerOptions.findIndex(
+      (pickerOption) => pickerOption.id === option.id
+    )
+    const precedingOptions = pickerOptions
+      .slice(0, Math.max(optionIndex, 0))
+      .map((pickerOption) => pickerOption.title)
+      .filter((title): title is string => Boolean(title))
+
+    return (option.values ?? [])
+      .map((value) => value.value)
+      .filter((value): value is string => Boolean(value))
+      .filter(
+        (value) =>
+          !pickerVariants.some((candidate) => {
+            const candidateOptions = variantOptions(candidate)
+            return (
+              isVariantInStock(candidate) &&
+              candidateOptions[optionTitle] === value &&
+              precedingOptions.every(
+                (title) =>
+                  !selectedOptions[title] ||
+                  candidateOptions[title] === selectedOptions[title]
+              )
+            )
+          })
+      )
+  }
 
   const handleQuickAdd = async () => {
     if (!variant || !countryCode || !inStock) return
@@ -113,19 +205,19 @@ export default function QuickAddButton({
       {hasMultipleVariants ? (
         <button
           type="button"
-          onClick={() => setIsPickerOpen(true)}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--surface-border)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-accent,#fbbf24)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)]"
-          aria-label={`Choose options for ${product.title}`}
+          onClick={openPicker}
+          className={actionButtonClassName}
+          aria-label={`Add ${product.title} to cart`}
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Choose options
+          <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+          Add to cart
         </button>
       ) : (
         <button
           type="button"
           onClick={handleQuickAdd}
           disabled={!inStock || isAdding}
-          className="season-quick-add inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-accent,#fbbf24)] px-3 text-xs font-bold text-[var(--brand-accent-fg,#111827)] transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 motion-reduce:transition-none"
+          className={actionButtonClassName}
           aria-label={
             inStock
               ? `Add ${product.title} to cart`
@@ -136,7 +228,7 @@ export default function QuickAddButton({
           {isAdding ? "Adding" : inStock ? "Add to cart" : "Out of stock"}
         </button>
       )}
-      {error && (
+      {error && !hasMultipleVariants && (
         <p className="mt-1 text-xs text-red-700 dark:text-red-300" role="alert">
           {error}
         </p>
@@ -190,53 +282,98 @@ export default function QuickAddButton({
                       </button>
                     </div>
 
-                    <div className="space-y-5">
-                      {(product.options ?? []).map((option) => (
-                        <OptionSelect
-                          key={option.id}
-                          option={option}
-                          current={
-                            selectedOptions[option.title ?? ""] ?? undefined
-                          }
-                          updateOption={(title, value) =>
-                            setSelectedOptions((current) => ({
-                              ...current,
-                              [title]: value,
-                            }))
-                          }
-                          title={option.title ?? "Option"}
-                          disabled={isAdding}
-                        />
-                      ))}
-                    </div>
-
-                    {!variant && (
-                      <p className="mt-4 text-sm text-[var(--text-secondary)]" role="status">
-                        Choose a value for each required option to continue.
+                    {isLoadingOptions ? (
+                      <p
+                        className="text-sm text-[var(--text-secondary)]"
+                        role="status"
+                      >
+                        Loading product options...
                       </p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={handleQuickAdd}
-                      disabled={!variant || !inStock || isAdding}
-                      className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-accent,#fbbf24)] px-4 text-sm font-semibold text-[var(--brand-accent-fg,#111827)] transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)] disabled:cursor-not-allowed disabled:opacity-55"
-                      aria-label={
-                        !variant
-                          ? "Choose options before adding to cart"
-                          : !inStock
-                            ? "Selected option is out of stock"
-                            : `Add ${product.title} to cart`
-                      }
-                    >
-                      <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-                      {!variant
-                        ? "Choose options"
-                        : !inStock
-                          ? "Out of stock"
-                          : isAdding
+                    ) : loadError ? (
+                      <div>
+                        <p
+                          className="text-sm text-red-700 dark:text-red-300"
+                          role="alert"
+                        >
+                          {loadError}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void loadProductOptions()}
+                          className="mt-3 text-sm font-semibold text-[var(--text-primary)] underline"
+                        >
+                          Try again
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="space-y-5">
+                          {pickerOptions.map((option) => (
+                            <OptionSelect
+                              key={option.id}
+                              option={option}
+                              current={
+                                selectedOptions[option.title ?? ""] ?? undefined
+                              }
+                              updateOption={(title, value) =>
+                                setSelectedOptions((current) => ({
+                                  ...current,
+                                  [title]: value,
+                                }))
+                              }
+                              title={option.title ?? "Option"}
+                              disabled={isAdding}
+                              disabledValues={getUnavailableOptionValues(
+                                option
+                              )}
+                            />
+                          ))}
+                        </div>
+
+                        {!variant && (
+                          <p
+                            className="mt-4 text-sm text-[var(--text-secondary)]"
+                            role="status"
+                          >
+                            Choose an available value for each required option
+                            to continue.
+                          </p>
+                        )}
+                        {error && (
+                          <p
+                            className="mt-4 text-sm text-red-700 dark:text-red-300"
+                            role="alert"
+                          >
+                            {error}
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleQuickAdd}
+                          disabled={!variant || !inStock || isAdding}
+                          className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-accent,#fbbf24)] px-4 text-sm font-semibold text-[var(--brand-accent-fg,#111827)] transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#fbbf24)] disabled:cursor-not-allowed disabled:opacity-55"
+                          aria-label={
+                            !variant
+                              ? "Choose options before adding to cart"
+                              : !inStock
+                              ? "Selected option is out of stock"
+                              : `Add ${product.title} to cart`
+                          }
+                        >
+                          <ShoppingCart
+                            className="h-4 w-4"
+                            aria-hidden="true"
+                          />
+                          {!variant
+                            ? "Choose options"
+                            : !inStock
+                            ? "Out of stock"
+                            : isAdding
                             ? "Adding"
                             : "Add to cart"}
-                    </button>
+                        </button>
+                      </>
+                    )}
                   </Dialog.Panel>
                 </Transition.Child>
               </div>

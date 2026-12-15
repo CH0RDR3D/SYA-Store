@@ -223,17 +223,31 @@ export default function LencoButton({ cart }: LencoButtonProps) {
     setNotice(null)
     setStatusMessage("Verifying payment...")
 
-    let verifyData: any
     try {
       const params = new URLSearchParams({
         reference,
         cart_id: cart.id,
       })
-      const verifyResponse = await fetch(
-        `/api/lenco/verify?${params.toString()}`,
-        { cache: "no-store" }
-      )
-      verifyData = await verifyResponse.json()
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 17_000)
+      let verifyResponse: Response
+      let verifyData: any
+      try {
+        verifyResponse = await fetch(
+          `/api/lenco/verify?${params.toString()}`,
+          { cache: "no-store", signal: controller.signal }
+        )
+        verifyData = await verifyResponse.json()
+      } catch {
+        setError(
+          controller.signal.aborted
+            ? "Payment status check timed out. Check the payment status before retrying."
+            : "Unable to verify this payment. Check its status before retrying; contact Customer Care with your payment reference."
+        )
+        return
+      } finally {
+        clearTimeout(timeoutId)
+      }
 
       const transactionStatus = String(
         verifyData?.status || verifyData?.data?.status || ""
@@ -266,20 +280,11 @@ export default function LencoButton({ cart }: LencoButtonProps) {
           setPendingReference(null)
           setError(message)
         }
-        setSubmitting(false)
         return
       }
-    } catch {
-      setError(
-        "Unable to verify this payment. Do not retry it until its status is confirmed; contact Customer Care with your payment reference."
-      )
-      setSubmitting(false)
-      return
-    }
 
-    setPendingReference(null)
-    setStatusMessage("Payment verified. Completing your order...")
-    try {
+      setPendingReference(null)
+      setStatusMessage("Payment verified. Completing your order...")
       await initiatePaymentSession(cart, { provider_id: "pp_system_default" })
       await placeOrder()
     } catch (orderError) {
@@ -290,6 +295,7 @@ export default function LencoButton({ cart }: LencoButtonProps) {
       setError(
         `Payment was verified, but the order could not be completed. Contact Customer Care with reference ${reference}.`
       )
+    } finally {
       setSubmitting(false)
     }
   }

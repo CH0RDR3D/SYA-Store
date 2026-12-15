@@ -85,6 +85,13 @@ export function ProductCard({
   const cheapestPrice = product.id
     ? getProductPrice({ product }).cheapestPrice
     : null
+  const calculatedVariantPrices = (product.variants ?? [])
+    .map((variant) => variant.calculated_price?.calculated_amount)
+    .filter(
+      (amount): amount is number =>
+        typeof amount === "number" && Number.isFinite(amount)
+    )
+  const hasVariantPriceRange = new Set(calculatedVariantPrices).size > 1
   const calculatedPrice = cheapestPrice?.calculated_price_number
   const originalPrice = cheapestPrice?.original_price_number
   const hasDeal =
@@ -213,9 +220,9 @@ export function ProductCard({
               <>
                 <span
                   className="text-base font-bold text-[var(--text-primary)]"
-                  aria-label={`${product.variants && product.variants.length > 1 ? "From " : ""}${cheapestPrice?.calculated_price}`}
+                  aria-label={`${hasVariantPriceRange ? "From " : ""}${cheapestPrice?.calculated_price}`}
                 >
-                  {product.variants && product.variants.length > 1 ? "From " : ""}
+                  {hasVariantPriceRange ? "From " : ""}
                   {cheapestPrice?.calculated_price}
                 </span>
                 {hasDeal && cheapestPrice?.original_price && (

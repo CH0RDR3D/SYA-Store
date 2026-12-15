@@ -1,6 +1,29 @@
 import { NextResponse } from "next/server"
 import { sdk } from "@lib/config"
 
+const LENCO_REQUEST_TIMEOUT_MS = 15_000
+
+function redactSensitiveValues(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(redactSensitiveValues)
+  }
+
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        /authorization|token|secret|password|api.?key|email|phone|account|customer|name/i.test(
+          key
+        )
+          ? "[REDACTED]"
+          : redactSensitiveValues(entry),
+      ])
+    )
+  }
+
+  return value
+}
+
 function getLencoBaseUrl(secretKey?: string, isLocalRequest = false): string {
   const sandboxBaseUrl = "https://sandbox.lenco.co/access/v2"
 
@@ -80,6 +103,7 @@ export async function GET(request: Request) {
     )
   }
 
+  let lencoUrl: string | undefined
   try {
     const hostname = new URL(request.url).hostname
     const isLocalRequest =
@@ -89,9 +113,16 @@ export async function GET(request: Request) {
     const baseUrl = getLencoBaseUrl(secretKey, isLocalRequest)
     const cartResponse = await sdk.store.cart.retrieve(cartId)
     const cart = cartResponse.cart
-    const response = await fetch(
-      `${baseUrl}/collections/status/${encodeURIComponent(reference)}`,
-      {
+    lencoUrl = `${baseUrl}/collections/status/${encodeURIComponent(reference)}`
+    const controller = new AbortController()
+    const timeoutId = setTimeout(
+      () => controller.abort(),
+      LENCO_REQUEST_TIMEOUT_MS
+    )
+    let response: Response
+    let responseText: string
+    try {
+      response = await fetch(lencoUrl, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${secretKey}`,
@@ -99,11 +130,24 @@ export async function GET(request: Request) {
           "User-Agent": "SYA-Storefront/2.0.0",
         },
         cache: "no-store",
-      }
-    )
+        signal: controller.signal,
+      })
+      responseText = await response.text()
+    } finally {
+      clearTimeout(timeoutId)
+    }
 
-    const data = await response.json()
-    console.info("[Lenco Verify] Transaction status response:", response.status)
+    let data: any
+    try {
+      data = JSON.parse(responseText)
+    } catch {
+      data = { message: "Lenco returned a non-JSON response" }
+    }
+    console.info("[Lenco Verify] Transaction status response:", {
+      url: lencoUrl,
+      status: response.status,
+      body: redactSensitiveValues(data),
+    })
 
     const txData = data?.data || data
     const txStatus = (txData?.status || data?.status || "").toString().toLowerCase()
@@ -173,17 +217,23 @@ export async function GET(request: Request) {
       { status: response.status >= 400 ? response.status : 400 }
     )
   } catch (error) {
-    console.error("[Lenco Verify] Fetch error:", error)
+    const timedOut = error instanceof Error && error.name === "AbortError"
+    console.error("[Lenco Verify] Request failed:", {
+      url: lencoUrl,
+      error: error instanceof Error ? error.message : String(error),
+    })
     return NextResponse.json(
       {
         success: false,
-        error: "Verification failed",
+        error: timedOut
+          ? "Lenco status check timed out after 15 seconds. Check the payment status before retrying."
+          : "Unable to verify payment right now. Check the payment status before retrying.",
         details:
-          process.env.NODE_ENV === "development"
+          !timedOut && process.env.NODE_ENV === "development"
             ? String(error)
             : undefined,
       },
-      { status: 500 }
+      { status: timedOut ? 504 : 500 }
     )
   }
 }
