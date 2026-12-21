@@ -24,6 +24,19 @@ function redactSensitiveValues(value: unknown): unknown {
   return value
 }
 
+function getRequestHostname(request: Request): string {
+  const forwardedHost = request.headers.get("x-forwarded-host")
+  const hostHeader = forwardedHost || request.headers.get("host")
+  if (hostHeader) {
+    return hostHeader.split(",")[0].trim().split(":")[0].toLowerCase()
+  }
+  try {
+    return new URL(request.url).hostname.toLowerCase()
+  } catch {
+    return ""
+  }
+}
+
 function getLencoBaseUrl(secretKey?: string, isLocalRequest = false): string {
   const sandboxBaseUrl = "https://sandbox.lenco.co/access/v2"
 
@@ -105,7 +118,7 @@ export async function GET(request: Request) {
 
   let lencoUrl: string | undefined
   try {
-    const hostname = new URL(request.url).hostname
+    const hostname = getRequestHostname(request)
     const isLocalRequest =
       hostname === "localhost" ||
       hostname === "127.0.0.1" ||
@@ -206,15 +219,25 @@ export async function GET(request: Request) {
       )
     }
 
+    const isPendingStatus =
+      response.ok &&
+      hasMatchingReference &&
+      ["pending", "pay-offline", "initiated", "processing"].includes(txStatus)
+
     return NextResponse.json(
       {
         success: false,
+        pending: isPendingStatus,
         referenceMismatch: !hasMatchingReference,
         isIpWhitelistError,
         status: txStatus || "unverified",
-        message: message || "Transaction status is not successful",
+        message:
+          message ||
+          (isPendingStatus
+            ? "Payment is awaiting confirmation."
+            : "Transaction status is not successful"),
       },
-      { status: response.status >= 400 ? response.status : 400 }
+      { status: isPendingStatus ? 200 : response.status >= 400 ? response.status : 400 }
     )
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "AbortError"

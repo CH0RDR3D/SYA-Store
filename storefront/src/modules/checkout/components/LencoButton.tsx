@@ -46,11 +46,19 @@ export default function LencoButton({ cart }: LencoButtonProps) {
   const [pendingReference, setPendingReference] = useState<string | null>(null)
   const [paymentNeedsReview, setPaymentNeedsReview] = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const verifyPollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
       clearInterval(pollRef.current)
       pollRef.current = null
+    }
+  }, [])
+
+  const stopVerifyPolling = useCallback(() => {
+    if (verifyPollRef.current) {
+      clearTimeout(verifyPollRef.current)
+      verifyPollRef.current = null
     }
   }, [])
 
@@ -208,6 +216,7 @@ export default function LencoButton({ cart }: LencoButtonProps) {
 
     return () => {
       stopPolling()
+      stopVerifyPolling()
     }
   }, [
     configurationError,
@@ -215,90 +224,118 @@ export default function LencoButton({ cart }: LencoButtonProps) {
     injectLencoScript,
     startPolling,
     stopPolling,
+    stopVerifyPolling,
   ])
 
-  const verifyAndCompleteOrder = async (reference: string) => {
-    setSubmitting(true)
-    setError(null)
-    setNotice(null)
-    setStatusMessage("Verifying payment...")
-
-    try {
-      const params = new URLSearchParams({
-        reference,
-        cart_id: cart.id,
-      })
-      const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), 17_000)
-      let verifyResponse: Response
-      let verifyData: any
-      try {
-        verifyResponse = await fetch(
-          `/api/lenco/verify?${params.toString()}`,
-          { cache: "no-store", signal: controller.signal }
-        )
-        verifyData = await verifyResponse.json()
-      } catch {
-        setError(
-          controller.signal.aborted
-            ? "Payment status check timed out. Check the payment status before retrying."
-            : "Unable to verify this payment. Check its status before retrying; contact Customer Care with your payment reference."
-        )
-        return
-      } finally {
-        clearTimeout(timeoutId)
-      }
-
-      const transactionStatus = String(
-        verifyData?.status || verifyData?.data?.status || ""
-      ).toLowerCase()
-      const isSuccessful =
-        verifyResponse.ok &&
-        (verifyData?.success === true ||
-          ["successful", "settled", "completed"].includes(transactionStatus))
-
-      if (!isSuccessful) {
-        const message =
-          verifyData?.message ||
-          verifyData?.error ||
-          "Lenco has not confirmed this payment yet."
-        if (
-          verifyData?.status === "mismatch" ||
-          verifyData?.referenceMismatch === true
-        ) {
-          setPendingReference(null)
-          setPaymentNeedsReview(true)
-          setError(
-            `${message} Do not retry payment; contact Customer Care with reference ${reference}.`
-          )
-        } else if (
-          !verifyResponse.ok ||
-          ["pending", "processing", "initiated", "unverified"].includes(transactionStatus)
-        ) {
-          setNotice(`${message} The order will be completed only after Lenco confirms payment.`)
-        } else {
-          setPendingReference(null)
-          setError(message)
-        }
-        return
-      }
-
-      setPendingReference(null)
-      setStatusMessage("Payment verified. Completing your order...")
-      await initiatePaymentSession(cart, { provider_id: "pp_system_default" })
-      await placeOrder()
-    } catch (orderError) {
-      if (isNextRedirectError(orderError)) {
-        throw orderError
-      }
-      setPendingReference(reference)
-      setError(
-        `Payment was verified, but the order could not be completed. Contact Customer Care with reference ${reference}.`
+  const verifyAndCompleteOrder = useCallback(
+    async (reference: string, attempt = 0) => {
+      stopVerifyPolling()
+      setSubmitting(true)
+      setError(null)
+      setNotice(null)
+      setStatusMessage(
+        attempt > 0 ? "Confirming payment with Lenco..." : "Verifying payment..."
       )
-    } finally {
-      setSubmitting(false)
-    }
-  }
+
+      try {
+        const params = new URLSearchParams({
+          reference,
+          cart_id: cart.id,
+        })
+        const controller = new AbortController()
+        const timeoutId = setTimeout(() => controller.abort(), 17_000)
+        let verifyResponse: Response
+        let verifyData: any
+        try {
+          verifyResponse = await fetch(
+            `/api/lenco/verify?${params.toString()}`,
+            { cache: "no-store", signal: controller.signal }
+          )
+          verifyData = await verifyResponse.json()
+        } catch {
+          setError(
+            controller.signal.aborted
+              ? "Payment status check timed out. Check the payment status before retrying."
+              : "Unable to verify this payment. Check its status before retrying; contact Customer Care with your payment reference."
+          )
+          setSubmitting(false)
+          return
+        } finally {
+          clearTimeout(timeoutId)
+        }
+
+        const transactionStatus = String(
+          verifyData?.status || verifyData?.data?.status || ""
+        ).toLowerCase()
+        const isSuccessful =
+          verifyResponse.ok &&
+          (verifyData?.success === true ||
+            ["successful", "settled", "completed"].includes(transactionStatus))
+
+        if (!isSuccessful) {
+          const message =
+            verifyData?.message ||
+            verifyData?.error ||
+            "Lenco has not confirmed this payment yet."
+          if (
+            verifyData?.status === "mismatch" ||
+            verifyData?.referenceMismatch === true
+          ) {
+            setPendingReference(null)
+            setPaymentNeedsReview(true)
+            setError(
+              `${message} Do not retry payment; contact Customer Care with reference ${reference}.`
+            )
+            setSubmitting(false)
+            return
+          }
+
+          const isPending =
+            verifyData?.pending === true ||
+            ["pending", "pay-offline", "processing", "initiated"].includes(
+              transactionStatus
+            )
+
+          if (isPending && attempt < 24) {
+            setNotice(
+              "Awaiting payment confirmation (approve on your phone if using Mobile Money)..."
+            )
+            setSubmitting(false)
+            verifyPollRef.current = setTimeout(() => {
+              void verifyAndCompleteOrder(reference, attempt + 1)
+            }, 4000)
+            return
+          }
+
+          if (!verifyResponse.ok || isPending) {
+            setNotice(
+              `${message} The order will be completed only after Lenco confirms payment.`
+            )
+          } else {
+            setPendingReference(null)
+            setError(message)
+          }
+          setSubmitting(false)
+          return
+        }
+
+        setPendingReference(null)
+        setStatusMessage("Payment verified. Completing your order...")
+        await initiatePaymentSession(cart, { provider_id: "pp_system_default" })
+        await placeOrder(cart.id)
+      } catch (orderError) {
+        if (isNextRedirectError(orderError)) {
+          throw orderError
+        }
+        setPendingReference(reference)
+        setError(
+          `Payment was verified, but the order could not be completed. Contact Customer Care with reference ${reference}.`
+        )
+        setSubmitting(false)
+      }
+    },
+    [cart, stopVerifyPolling]
+  )
 
   const performPayment = () => {
     if (!window.LencoPay) {
@@ -352,14 +389,13 @@ export default function LencoButton({ cart }: LencoButtonProps) {
         },
         onSuccess: async (response: any) => {
           paymentFlowHandled = true
-          const effectiveRef = String(
-            response?.reference ||
-            response?.transaction_id ||
-            response?.id ||
-            reference
-          )
-          setPendingReference(effectiveRef)
-          await verifyAndCompleteOrder(effectiveRef)
+          const returnedRef =
+            typeof response?.reference === "string" &&
+            response.reference.startsWith(`ref-${cart.id}-`)
+              ? response.reference
+              : reference
+          setPendingReference(returnedRef)
+          await verifyAndCompleteOrder(returnedRef)
         },
         onClose: () => {
           setSubmitting(false)
@@ -371,12 +407,16 @@ export default function LencoButton({ cart }: LencoButtonProps) {
         },
         onConfirmationPending: async (response: any) => {
           paymentFlowHandled = true
-          const effectiveRef = String(response?.reference || reference)
-          setPendingReference(effectiveRef)
+          const returnedRef =
+            typeof response?.reference === "string" &&
+            response.reference.startsWith(`ref-${cart.id}-`)
+              ? response.reference
+              : reference
+          setPendingReference(returnedRef)
           setNotice(
-            "Mobile money approval is pending. Confirm it on your phone, then check the payment status here."
+            "Mobile money approval is pending. Confirm it on your phone — we are checking your payment status automatically."
           )
-          setSubmitting(false)
+          await verifyAndCompleteOrder(returnedRef)
         },
         onError: (sdkError: any) => {
           paymentFlowHandled = true
